@@ -1,18 +1,21 @@
 <script setup>
 import { computed } from 'vue'
-import { dataIt, oraIt, perEsercizio, riepilogo, trend, compatta, pesoLato, analisiRecuperi, mmss } from '../utils'
-import { storicoSoloMinimo } from '../composables/useSettings'
-import { durata as recuperoPredefinito, durataUnilaterale } from '../composables/useRestTimer'
+import { dataIt, oraIt, perEsercizio, riepilogo, trend, compatta, pesoLato, durataIt } from '../utils'
+import { storicoSoloMinimo, durataObiettivo } from '../composables/useSettings'
 
 const props = defineProps({ allenamento: Object, serie: Array, precedente: Object, mostraGiorno: Boolean })
 defineEmits(['elimina'])
 
-const durata = computed(() => {
+// Durata in minuti (null se l'allenamento non è terminato)
+const minuti = computed(() => {
   const a = props.allenamento
-  return a.dataFine ? `${Math.round((new Date(a.dataFine) - new Date(a.dataInizio)) / 60000)} min` : '-'
+  return a.dataFine ? Math.max(0, Math.round((new Date(a.dataFine) - new Date(a.dataInizio)) / 60000)) : null
 })
+const durata = computed(() => (minuti.value === null ? '-' : durataIt(minuti.value)))
+// Minuti oltre la durata obiettivo (0 = nessuno sforamento o obiettivo disattivato)
+const oltre = computed(() => (minuti.value === null || !durataObiettivo.value ? 0 : Math.max(0, minuti.value - durataObiettivo.value)))
+
 const completato = computed(() => props.allenamento.stato === 'COMPLETATO')
-const recuperi = computed(() => analisiRecuperi(props.serie, recuperoPredefinito.value, durataUnilaterale.value))
 const esercizi = computed(() => {
   const att = riepilogo(props.serie) // il trend si basa sempre sul lato più debole
   // Spunta in Impostazioni: solo il valore minore per gli unilaterali, oppure entrambi i lati
@@ -29,26 +32,21 @@ const esercizi = computed(() => {
 <template>
   <article class="card storico">
     <header class="storico-testa">
-      <div>
-        <strong>{{ dataIt(allenamento.dataInizio) }}</strong>
-        <span class="dim"> — {{ oraIt(allenamento.dataInizio) }}</span>
-      </div>
-      <button class="btn btn-pericolo btn-sm" @click="$emit('elimina', allenamento.id)">Elimina</button>
+      <h2 class="storico-giorno">
+        {{ mostraGiorno ? allenamento.giorno.nome : dataIt(allenamento.dataInizio) }}
+        <span v-if="!completato" class="in-corso">In corso</span>
+      </h2>
+      <button class="btn btn-pericolo btn-sm btn-icona" aria-label="Elimina allenamento" @click="$emit('elimina', allenamento.id)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      </button>
     </header>
-    <div class="storico-riga2">
-      <strong v-if="mostraGiorno" class="storico-giorno">{{ allenamento.giorno.nome }}</strong>
-      <span class="stato" :class="completato ? 'stato-ok' : 'stato-wip'">{{ completato ? 'Completato' : 'In corso' }}</span>
-    </div>
-    <div class="storico-stats">
-      <div class="stat">
-        <small>Durata</small>
-        <strong class="num">{{ durata }}</strong>
-      </div>
-      <div v-if="recuperi" class="stat" :class="{ 'stat-ritardo': recuperi.morto > 0 }">
-        <small>Tempo morto</small>
-        <strong class="num">{{ mmss(recuperi.morto) }}</strong>
-      </div>
-    </div>
+
+    <p class="storico-meta2 dim">{{ mostraGiorno ? dataIt(allenamento.dataInizio) + ' · ' : '' }}{{ oraIt(allenamento.dataInizio) }}</p>
+    <p class="storico-durata">
+      <strong class="num">{{ durata }}</strong>
+      <span v-if="oltre > 0" class="oltre">+{{ durataIt(oltre) }}</span>
+    </p>
+
     <p v-if="!esercizi.length" class="dim">Nessuna serie registrata.</p>
     <div v-for="e in esercizi" :key="e.id" class="storico-esercizio">
       <strong>{{ e.nome }}</strong>
