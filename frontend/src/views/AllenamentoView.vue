@@ -5,7 +5,7 @@ import { now } from '../composables/useNow'
 import { ferma, avvia as avviaRecupero, autoAvvio, ripristina, notificaAttiva, durataUnilaterale, azzeraRitardo, durata as recuperoPredefinito } from '../composables/useRestTimer'
 import { attivaPush, assicuraPush, pushAttivo } from '../composables/usePush'
 import { toast, errore, conferma } from '../composables/useUi'
-import { ls, hhmmss, dataIt, compatta, suggerimenti } from '../utils'
+import { ls, hhmmss, dataIt } from '../utils'
 import { passoKg, usaRange, incrementoKg, applicaSuggerimenti, durataObiettivo } from '../composables/useSettings'
 import ExerciseCard from '../components/ExerciseCard.vue'
 import RestPanel from '../components/RestPanel.vue'
@@ -24,6 +24,8 @@ const bozze = reactive({})        // valori in digitazione, per "esercizioGiorno
 const extra = reactive({})        // serie aggiuntive di questo allenamento: { [esercizioGiornoId]: n }
 const ultimo = ref(null)          // ultimo allenamento eseguito (mostrato prima di iniziarne uno)
 const consigli = ref([]) 
+const consigliPer = ref(null)
+const SIMBOLI = { su: '▲', giu: '▼' }
 let ripristinatoPer = null
 
 const lati = eg => (eg.unilaterale ? ['SX', 'DX'] : [null])   // un esercizio unilaterale ha una sottoserie per lato
@@ -152,16 +154,10 @@ async function caricaEsercizi() {
 async function caricaUltima() {
   ultima.value = {}
   try {
-    const lista = await api(`/allenamenti/storico/giorno/${allenamento.value.giorno.id}`)
-    const prec = lista.find(a => a.id !== allenamento.value.id && a.stato === 'COMPLETATO')
-    if (!prec) return
-    const se = compatta(await api(`/allenamenti/${prec.id}/serie`))
-    const r = {}
-    se.sort((a, b) => a.numeroSerie - b.numeroSerie).forEach(s => {
-      (r[s.esercizioGiorno.id] ??= []).push(`${s.ripetizioniEffettuate}×${s.caricoEffettivo ?? '-'}`)
-    })
-    ultima.value = r
-  } catch { /* non bloccante */ }
+    const r = await api(`/storico/ultima-volta/${allenamento.value.id}`)
+    ultima.value = Object.fromEntries(Object.entries(r).map(([id, lista]) =>
+      [id, lista.map(s => `${s.ripetizioniEffettuate}×${s.caricoEffettivo ?? '-'}`)]))
+  } catch {  }
 }
 
 // Finito un esercizio, scorre al prossimo da fare (o al pulsante Termina se è tutto completo)
@@ -237,11 +233,9 @@ async function termina() {
     ? (mancano === 1 ? 'Manca 1 serie' : 'Mancano ' + mancano + ' serie') + ". Terminare comunque l'allenamento?"
     : "Confermi di voler terminare l'allenamento?"
   if (!await conferma(testo, { etichetta: 'Termina', pericolo: false })) return
-  const sugg = usaRange.value ? suggerimenti(esercizi.value, serie.value, incrementoKg.value) : []
-  const giornoCorrente = allenamento.value.giorno.id
-  const egs = [...esercizi.value]
+  const id = allenamento.value.id
   try {
-    await api(`/allenamenti/${allenamento.value.id}/termina`, 'PUT')
+    await api(`/allenamenti/${id}/termina`, 'PUT')
     ferma()
     allenamento.value = null
     esercizi.value = []; serie.value = []
@@ -250,21 +244,24 @@ async function termina() {
     ls.set('gt_extra', null)
     await caricaSchede()
     caricaUltimo()
-    consigli.value = sugg.map(c => ({ ...c, giornoId: giornoCorrente, eg: egs.find(e => e.id === c.id) }))
+    if (usaRange.value) caricaConsigli(id)
   } catch (e) { errore(e) }
 }
 
-const puoApplicare = computed(() => applicaSuggerimenti.value && consigli.value.some(c => c.nuovoCarico != null && c.eg))
+async function caricaConsigli(id) {
+  try {
+    consigli.value = await api(`/suggerimenti/${id}?incremento=${incrementoKg.value}`)
+    consigliPer.value = id
+  } catch { consigli.value = [] }
+}
+
+const puoApplicare = computed(() => applicaSuggerimenti.value && consigli.value.some(c => c.nuovoCarico != null))
 
 async function applicaConsigli() {
-  const lista = consigli.value.filter(c => c.nuovoCarico != null && c.eg)
   occupato.value = true
   try {
-    await Promise.all(lista.map(c => api(`/giorni/${c.giornoId}/esercizi/${c.eg.id}/${c.eg.esercizio.id}`, 'PUT', {
-      serie: c.eg.serie, ripetizioniTarget: c.eg.ripetizioniTarget, ripetizioniMax: c.eg.ripetizioniMax,
-      carico: c.nuovoCarico, note: c.eg.note, ordine: c.eg.ordine, unilaterale: !!c.eg.unilaterale
-    })))
-    toast(lista.length === 1 ? 'Carico aggiornato nella scheda.' : `Carichi aggiornati nella scheda (${lista.length} esercizi).`)
+    const r = await api(`/suggerimenti/${consigliPer.value}/applica?incremento=${incrementoKg.value}`, 'POST')
+    toast(r.aggiornati === 1 ? 'Carico aggiornato nella scheda.' : `Carichi aggiornati nella scheda (${r.aggiornati} esercizi).`)
     consigli.value = []
   } catch (e) { errore(e) } finally { occupato.value = false }
 }
@@ -324,9 +321,9 @@ onActivated(carica)
     </template>
     <Modal :aperto="consigli.length > 0" titolo="Consigli per la prossima sessione" @chiudi="consigli = []">
       <ul class="righe">
-        <li v-for="c in consigli" :key="c.id" class="riga">
+        <li v-for="c in consigli" :key="c.esercizioGiornoId" class="riga">
           <div class="riga-testo">
-            <strong><span :class="'trend-' + c.tipo">{{ c.simbolo }}</span> {{ c.nome }}</strong>
+            <strong><span :class="'trend-' + c.tipo">{{ SIMBOLI[c.tipo] }}</span> {{ c.nome }}</strong>
             <span class="dim">{{ c.testo }}</span>
           </div>
         </li>

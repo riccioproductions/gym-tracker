@@ -6,6 +6,7 @@ import com.riccioproductions.gymtracker.repository.GiornoRepository;
 import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class GiornoService {
@@ -34,11 +35,13 @@ public class GiornoService {
         if (giorno.getId() != null) {
             Giorno esistente = trovaPerId(giorno.getId(), utenteId);
             esistente.setNome(giorno.getNome());
-            esistente.setOrdine(giorno.getOrdine());
+            if (giorno.getOrdine() != null) esistente.setOrdine(giorno.getOrdine()); // senza valore resta dov'è
             esistente.setScheda(scheda);
             return repository.save(esistente);
         }
 
+        // Un giorno nuovo va sempre in fondo: l'ordine lo decide il server
+        giorno.setOrdine(prossimoOrdine(schedaId));
         giorno.setScheda(scheda);
         giorno.setEsercizi(new ArrayList<>());
         return repository.save(giorno);
@@ -47,5 +50,11 @@ public class GiornoService {
     public void elimina(Long id, Long utenteId) {
         trovaPerId(id, utenteId);
         repository.deleteById(id);
+    }
+
+    private int prossimoOrdine(Long schedaId) {
+        return repository.findBySchedaIdOrderByOrdineAsc(schedaId).stream()
+                .map(Giorno::getOrdine).filter(Objects::nonNull)
+                .max(Integer::compare).orElse(0) + 1;
     }
 }

@@ -40,7 +40,7 @@ const voci = [
     <div v-for="t in toasts" :key="t.id" class="toast" :class="t.tipo">{{ t.testo }}</div>
   </div>
 
-  <Modal :aperto="confermaStato.aperto" titolo="Conferma" @chiudi="chiudiConferma(false)">
+  <Modal :aperto="confermaStato.aperto" titolo="Conferma" alto @chiudi="chiudiConferma(false)">
     <p class="testo-conferma">{{ confermaStato.testo }}</p>
     <template #piede>
       <button class="btn btn-ghost" @click="chiudiConferma(false)">Annulla</button>

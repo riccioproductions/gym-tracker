@@ -12,6 +12,9 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/giorni/{giornoId}/esercizi")
 public class EsercizioGiornoController {
 
+    // Gli id degli esercizi del giorno, nel nuovo ordine
+    public record NuovoOrdine(List<Long> ids) {}
+
     private final EsercizioGiornoService service;
 
     public EsercizioGiornoController(EsercizioGiornoService service) {
@@ -26,14 +29,21 @@ public class EsercizioGiornoController {
     @PostMapping("/{esercizioId}")
     public EsercizioGiorno crea(@AuthenticationPrincipal Utente utente, @PathVariable Long giornoId,
                                 @PathVariable Long esercizioId, @Valid @RequestBody EsercizioGiorno eg) {
-        eg.setId(null); 
+        eg.setId(null);
         return service.salva(utente.getId(), giornoId, esercizioId, eg);
     }
 
     @PutMapping("/{id}/{esercizioId}")
-    public EsercizioGiorno modifica(@AuthenticationPrincipal Utente utente, @PathVariable Long giornoId, @PathVariable Long id, @PathVariable Long esercizioId,@Valid @RequestBody EsercizioGiorno eg) {
+    public EsercizioGiorno modifica(@AuthenticationPrincipal Utente utente, @PathVariable Long giornoId, @PathVariable Long id, @PathVariable Long esercizioId, @Valid @RequestBody EsercizioGiorno eg) {
         eg.setId(id);
         return service.salva(utente.getId(), giornoId, esercizioId, eg);
+    }
+
+    // Riordino atomico: restituisce l'elenco aggiornato
+    @PutMapping("/ordine")
+    public List<EsercizioGiorno> riordina(@AuthenticationPrincipal Utente utente, @PathVariable Long giornoId,
+                                          @RequestBody NuovoOrdine corpo) {
+        return service.riordina(utente.getId(), giornoId, corpo.ids());
     }
 
     @DeleteMapping("/{id}")

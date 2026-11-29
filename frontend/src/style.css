@@ -149,6 +149,7 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; padding: 0; acc
 
 /* ---------- Modale / bottom sheet ---------- */
 .sipario { position: fixed; inset: 0; z-index: 50; background: rgba(5, 7, 10, .72); display: flex; align-items: flex-end; justify-content: center; }
+.sipario-alto { z-index: 60; }
 .foglio {
   width: 100%; max-width: 580px; max-height: 92dvh; display: flex; flex-direction: column;
   background: var(--iron); border: 1px solid var(--line); border-radius: 20px 20px 0 0; animation: sali .2s ease-out;

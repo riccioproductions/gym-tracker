@@ -2,7 +2,6 @@
 import { ref, watch, onActivated } from 'vue'
 import { api } from '../api'
 import { errore, conferma } from '../composables/useUi'
-import { riepilogo } from '../utils'
 import StoricoCard from '../components/StoricoCard.vue'
 
 const schede = ref([])
@@ -10,6 +9,7 @@ const giorni = ref([])
 const schedaId = ref('')
 const giornoId = ref('')
 const voci = ref([])
+const mostraGiorno = ref(true)
 const messaggio = ref('')
 const caricamento = ref(false)
 
@@ -22,36 +22,22 @@ async function init() {
 }
 onActivated(init)
 
-// Vista predefinita: ultimi 8 allenamenti. Il trend confronta ogni sessione con la precedente dello STESSO giorno.
+// Vista predefinita: ultimi 8 allenamenti. Riepilogo e trend (rispetto alla sessione precedente dello STESSO giorno) arrivano già calcolati dal server.
 async function caricaRecenti() {
   caricamento.value = true
   try {
-    const recenti = await api('/allenamenti/recenti?limite=8')
-    if (!recenti.length) { voci.value = []; messaggio.value = 'Nessun allenamento registrato ancora.'; return }
-    const ids = [...new Set(recenti.map(a => a.giorno.id))]
-    const storici = Object.fromEntries(await Promise.all(ids.map(async id => [id, await api(`/allenamenti/storico/giorno/${id}`)])))
-    voci.value = await Promise.all(recenti.map(async a => {
-      const lista = storici[a.giorno.id]
-      const prec = lista[lista.findIndex(x => x.id === a.id) + 1] || null
-      const [serie, seriePrec] = await Promise.all([
-        api(`/allenamenti/${a.id}/serie`),
-        prec ? api(`/allenamenti/${prec.id}/serie`) : null
-      ])
-      return { allenamento: a, serie, precedente: seriePrec ? riepilogo(seriePrec) : null, mostraGiorno: true }
-    }))
-    messaggio.value = ''
+    voci.value = await api('/storico/recenti?limite=8')
+    mostraGiorno.value = true
+    messaggio.value = voci.value.length ? '' : 'Nessun allenamento registrato ancora.'
   } finally { caricamento.value = false }
 }
 
 async function caricaGiorno() {
   caricamento.value = true
   try {
-    const lista = await api(`/allenamenti/storico/giorno/${giornoId.value}`)
-    if (!lista.length) { voci.value = []; messaggio.value = 'Nessun allenamento registrato per questo giorno.'; return }
-    const conSerie = await Promise.all(lista.map(async a => ({ allenamento: a, serie: await api(`/allenamenti/${a.id}/serie`) })))
-    const riepiloghi = conSerie.map(x => riepilogo(x.serie))
-    voci.value = conSerie.map((x, i) => ({ ...x, precedente: riepiloghi[i + 1] || null, mostraGiorno: false }))
-    messaggio.value = ''
+    voci.value = await api(`/storico/giorno/${giornoId.value}`)
+    mostraGiorno.value = false
+    messaggio.value = voci.value.length ? '' : 'Nessun allenamento registrato per questo giorno.'
   } finally { caricamento.value = false }
 }
 
@@ -109,6 +95,6 @@ async function elimina(id) {
 
     <p v-if="caricamento" class="vuoto">Caricamento…</p>
     <p v-else-if="messaggio" class="vuoto">{{ messaggio }}</p>
-    <StoricoCard v-for="v in voci" :key="v.allenamento.id" v-bind="v" @elimina="elimina" />
+    <StoricoCard v-for="v in voci" :key="v.id" :voce="v" :mostra-giorno="mostraGiorno" @elimina="elimina" />
   </section>
 </template>

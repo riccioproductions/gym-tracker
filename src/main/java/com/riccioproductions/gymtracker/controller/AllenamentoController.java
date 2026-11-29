@@ -71,11 +71,6 @@ public class AllenamentoController {
         return service.termina(utente.getId(), id);
     }
 
-    @GetMapping("/storico/giorno/{giornoId}")
-    public List<Allenamento> storico(@AuthenticationPrincipal Utente utente, @PathVariable Long giornoId) {
-        return service.storicoPerGiorno(utente.getId(), giornoId);
-    }
-
     @DeleteMapping("/{id}")
     public void elimina(@AuthenticationPrincipal Utente utente, @PathVariable Long id) {
         service.elimina(utente.getId(), id);
