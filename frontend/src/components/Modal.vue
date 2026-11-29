@@ -5,7 +5,7 @@ let aperti = [] // pila dei popup aperti, condivisa tra tutte le istanze
 <script setup>
 import { watch, onMounted, onUnmounted } from 'vue'
 
-const props = defineProps({ aperto: Boolean, titolo: String })
+const props = defineProps({ aperto: Boolean, titolo: String, alto: Boolean })
 const emit = defineEmits(['chiudi'])
 const id = Symbol()
 
@@ -25,7 +25,7 @@ onUnmounted(() => { document.removeEventListener('keydown', esc); sincronizza(fa
 
 <template>
   <Teleport to="body">
-    <div v-if="aperto" class="sipario" @click.self="emit('chiudi')">
+    <div v-if="aperto" class="sipario" :class="{ 'sipario-alto': alto }" @click.self="emit('chiudi')">
       <section class="foglio" role="dialog" aria-modal="true" :aria-label="titolo">
         <header class="foglio-testa">
           <h2>{{ titolo }}</h2>

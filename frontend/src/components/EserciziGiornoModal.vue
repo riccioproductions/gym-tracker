@@ -11,7 +11,7 @@ const emit = defineEmits(['chiudi'])
 
 const catalogo = ref([])
 const lista = ref([])
-const vuotoForm = () => ({ aperto: false, id: null, esercizioId: '', serie: null, rip: null, carico: null, note: '', ordine: null, unilaterale: false, ripMax: null })
+const vuotoForm = () => ({ aperto: false, id: null, esercizioId: '', serie: null, rip: null, carico: null, note: '', unilaterale: false, ripMax: null })
 const form = reactive(vuotoForm())
 
 watch(() => props.giorno, async g => {
@@ -23,14 +23,15 @@ watch(() => props.giorno, async g => {
   } catch (e) { errore(e) }
 })
 
-async function carica() {
-  lista.value = await api(`/giorni/${props.giorno.id}/esercizi`)
+async function carica(id = props.giorno?.id) {
+  if (id == null) return
+  lista.value = await api(`/giorni/${id}/esercizi`)
 }
 
 function apriForm(eg = null) {
   Object.assign(form, vuotoForm(), eg ? {
     id: eg.id, esercizioId: eg.esercizio.id, serie: eg.serie, rip: eg.ripetizioniTarget, ripMax: eg.ripetizioniMax ?? null, 
-    carico: eg.carico, note: eg.note ?? '', ordine: eg.ordine, unilaterale: !!eg.unilaterale
+    carico: eg.carico, note: eg.note ?? '', unilaterale: !!eg.unilaterale
   } : {}, { aperto: true })
 }
 const chiudiForm = () => Object.assign(form, vuotoForm())
@@ -41,7 +42,6 @@ async function salva() {
     serie: form.serie ?? null, ripetizioniTarget: form.rip ?? null, carico: form.carico ?? null,
     note: form.note.trim() || null,
     unilaterale: form.unilaterale,
-    ordine: form.id ? form.ordine : lista.value.length + 1, 
     ripetizioniMax: form.ripMax ?? null
   }
   if (usaRange.value && form.rip && form.ripMax && form.ripMax < form.rip) return errore(new Error('Il massimo del range non può essere minore del minimo.'))
@@ -54,24 +54,22 @@ async function salva() {
 }
 
 async function elimina(eg) {
+  const giornoId = props.giorno?.id 
+  if (!giornoId) return
   if (!await conferma("Confermi l'eliminazione di questo esercizio dal giorno?")) return
   try {
-    await api(`/giorni/${props.giorno.id}/esercizi/${eg.id}`, 'DELETE')
-    await carica()
+    await api(`/giorni/${giornoId}/esercizi/${eg.id}`, 'DELETE')
+    await carica(giornoId)
   } catch (e) { errore(e) }
 }
 
 async function sposta(i, delta) {
   const j = i + delta
   if (j < 0 || j >= lista.value.length) return
-  const l = [...lista.value]
-  ;[l[i], l[j]] = [l[j], l[i]]
+  const ids = lista.value.map(eg => eg.id)
+  ;[ids[i], ids[j]] = [ids[j], ids[i]]
   try {
-    await Promise.all(l.map((eg, idx) => eg.ordine === idx + 1 ? null
-      : api(`/giorni/${props.giorno.id}/esercizi/${eg.id}/${eg.esercizio.id}`, 'PUT', {
-          serie: eg.serie, ripetizioniTarget: eg.ripetizioniTarget, ripetizioniMax: eg.ripetizioniMax, carico: eg.carico, note: eg.note, ordine: idx + 1, unilaterale: !!eg.unilaterale
-        })))
-    await carica()
+    lista.value = await api(`/giorni/${props.giorno.id}/esercizi/ordine`, 'PUT', { ids })
   } catch (e) { errore(e) }
 }
 

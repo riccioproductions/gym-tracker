@@ -45,13 +45,13 @@ async function eliminaScheda(s) {
 function apriGiorno(schedaId, g = null) {
   Object.assign(fGiorno, {
     aperto: true, id: g?.id ?? null, schedaId, nome: g?.nome ?? '',
-    ordine: g?.ordine ?? (giorniPer.value[schedaId]?.length ?? 0) + 1
+    ordine: g?.ordine ?? null
   })
 }
 async function salvaGiorno() {
   const nome = fGiorno.nome.trim()
   if (!nome) return errore(new Error('Il nome del giorno è obbligatorio.'))
-  const dato = { nome, ordine: parseInt(fGiorno.ordine) || 1 }
+  const dato = { nome, ordine: fGiorno.id ? (parseInt(fGiorno.ordine) || 1) : null }
   try {
     if (fGiorno.id) await api(`/schede/${fGiorno.schedaId}/giorni/${fGiorno.id}`, 'PUT', dato)
     else await api(`/schede/${fGiorno.schedaId}/giorni`, 'POST', dato)
@@ -110,7 +110,7 @@ async function eliminaGiorno(g, schedaId) {
 
     <Modal :aperto="fGiorno.aperto" :titolo="fGiorno.id ? 'Modifica giorno' : 'Nuovo giorno'" @chiudi="fGiorno.aperto = false">
       <label class="campo"><span>Nome giorno</span><input v-model="fGiorno.nome" placeholder="es. Giorno A - Petto/Tricipiti"></label>
-      <label class="campo"><span>Ordine</span><input v-model="fGiorno.ordine" type="number" inputmode="numeric"></label>
+      <label v-if="fGiorno.id" class="campo"><span>Ordine</span><input v-model="fGiorno.ordine" type="number" inputmode="numeric"></label>
       <template #piede>
         <button class="btn btn-ghost" @click="fGiorno.aperto = false">Annulla</button>
         <button class="btn btn-primario" @click="salvaGiorno">Salva</button>
