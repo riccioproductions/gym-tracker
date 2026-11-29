@@ -76,8 +76,6 @@ async function importaBackup(ev) {
   if (!await conferma(`Stai per SOSTITUIRE tutti i tuoi dati attuali (schede, esercizi, storico) con quelli del backup${data}. Quello che hai fatto dopo quella data andrà perso. L'operazione non è reversibile: se vuoi tenere i dati attuali, scarica prima un backup. Procedere?`, { etichetta: 'Sostituisci tutto' })) return
   try {
     const r = await api('/import', 'POST', dati)
-    // Si ripulisce lo stato locale legato ai vecchi dati (serie extra, scheda scelta) e si ricarica l'app
-    ls.set('gt_extra', null)
     ls.set('gt_scheda', '')
     toast(`Ripristinati: ${r.schede} schede, ${r.esercizi} esercizi, ${r.allenamenti} allenamenti.`, 'info', 6000)
     setTimeout(() => location.reload(), 1800)
