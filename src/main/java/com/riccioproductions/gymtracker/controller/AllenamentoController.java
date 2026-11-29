@@ -1,18 +1,22 @@
 package com.riccioproductions.gymtracker.controller;
 
-import com.riccioproductions.gymtracker.model.Allenamento;
-import com.riccioproductions.gymtracker.model.SerieEseguita;
+import com.riccioproductions.gymtracker.dto.AllenamentoDto;
+import com.riccioproductions.gymtracker.dto.SerieDto;
 import com.riccioproductions.gymtracker.model.Utente;
 import com.riccioproductions.gymtracker.service.AllenamentoService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/allenamenti")
 public class AllenamentoController {
+
+    // Il carico può essere null; lato è "SX"/"DX" per gli esercizi unilaterali, altrimenti null
+    public record NuovaSerie(Long esercizioGiornoId, Integer numeroSerie, Integer ripetizioniEffettuate,
+                             Double caricoEffettivo, String lato) {}
+    public record ModificaSerie(Integer ripetizioniEffettuate, Double caricoEffettivo) {}
 
     private final AllenamentoService service;
 
@@ -21,54 +25,49 @@ public class AllenamentoController {
     }
 
     @GetMapping("/in-corso")
-    public Optional<Allenamento> inCorso(@AuthenticationPrincipal Utente utente) {
-        return service.trovaInCorso(utente.getId());
+    public Optional<AllenamentoDto> inCorso(@AuthenticationPrincipal Utente utente) {
+        return service.trovaInCorso(utente.getId()).map(AllenamentoDto::from);
     }
 
     @PostMapping("/avvia/{giornoId}")
-    public Allenamento avvia(@AuthenticationPrincipal Utente utente, @PathVariable Long giornoId) {
-        return service.avvia(utente.getId(), giornoId);
+    public AllenamentoDto avvia(@AuthenticationPrincipal Utente utente, @PathVariable Long giornoId) {
+        return AllenamentoDto.from(service.avvia(utente.getId(), giornoId));
     }
 
     @GetMapping("/{id}")
-    public Allenamento dettaglio(@AuthenticationPrincipal Utente utente, @PathVariable Long id) {
-        return service.trovaPerId(id, utente.getId());
+    public AllenamentoDto dettaglio(@AuthenticationPrincipal Utente utente, @PathVariable Long id) {
+        return AllenamentoDto.from(service.trovaPerId(id, utente.getId()));
     }
 
     @GetMapping("/{id}/serie")
-    public List<SerieEseguita> serie(@AuthenticationPrincipal Utente utente, @PathVariable Long id) {
-        return service.serieDiAllenamento(utente.getId(), id);
+    public List<SerieDto> serie(@AuthenticationPrincipal Utente utente, @PathVariable Long id) {
+        return service.serieDiAllenamento(utente.getId(), id).stream().map(SerieDto::from).toList();
     }
 
     @PostMapping("/{id}/serie")
-    public SerieEseguita registraSerie(@AuthenticationPrincipal Utente utente, @PathVariable Long id,
-                                       @RequestBody Map<String, Object> body) {
-        return service.registraSerie(utente.getId(), id,
-                toLong(body.get("esercizioGiornoId")),
-                toInt(body.get("numeroSerie")),
-                toInt(body.get("ripetizioniEffettuate")),
-                toDouble(body.get("caricoEffettivo")), // il carico può essere null
-                toStr(body.get("lato"))); // "SX"/"DX" per gli unilaterali, altrimenti null
+    public SerieDto registraSerie(@AuthenticationPrincipal Utente utente, @PathVariable Long id,
+                                  @RequestBody NuovaSerie s) {
+        return SerieDto.from(service.registraSerie(utente.getId(), id,
+                s.esercizioGiornoId(), s.numeroSerie(), s.ripetizioniEffettuate(), s.caricoEffettivo(), s.lato()));
     }
 
-    //Corregge ripetizioni/carico di una serie già registrata.
+    // Corregge ripetizioni/carico di una serie già registrata.
     @PutMapping("/{id}/serie/{serieId}")
-    public SerieEseguita modificaSerie(@AuthenticationPrincipal Utente utente, @PathVariable Long id,
-                                       @PathVariable Long serieId, @RequestBody Map<String, Object> body) {
-        return service.modificaSerie(utente.getId(), id, serieId,
-                toInt(body.get("ripetizioniEffettuate")),
-                toDouble(body.get("caricoEffettivo")));
+    public SerieDto modificaSerie(@AuthenticationPrincipal Utente utente, @PathVariable Long id,
+                                  @PathVariable Long serieId, @RequestBody ModificaSerie s) {
+        return SerieDto.from(service.modificaSerie(utente.getId(), id, serieId,
+                s.ripetizioniEffettuate(), s.caricoEffettivo()));
     }
 
-    //Toglie la spunta a una serie.
+    // Toglie la spunta a una serie.
     @DeleteMapping("/{id}/serie/{serieId}")
     public void eliminaSerie(@AuthenticationPrincipal Utente utente, @PathVariable Long id, @PathVariable Long serieId) {
         service.eliminaSerie(utente.getId(), id, serieId);
     }
 
     @PutMapping("/{id}/termina")
-    public Allenamento termina(@AuthenticationPrincipal Utente utente, @PathVariable Long id) {
-        return service.termina(utente.getId(), id);
+    public AllenamentoDto termina(@AuthenticationPrincipal Utente utente, @PathVariable Long id) {
+        return AllenamentoDto.from(service.termina(utente.getId(), id));
     }
 
     @DeleteMapping("/{id}")
@@ -77,16 +76,8 @@ public class AllenamentoController {
     }
 
     @GetMapping("/recenti")
-    public List<Allenamento> recenti(@AuthenticationPrincipal Utente utente,
-                                     @RequestParam(defaultValue = "8") int limite) {
-        return service.recenti(utente.getId(), limite);
+    public List<AllenamentoDto> recenti(@AuthenticationPrincipal Utente utente,
+                                        @RequestParam(defaultValue = "8") int limite) {
+        return service.recenti(utente.getId(), limite).stream().map(AllenamentoDto::from).toList();
     }
-
-    private static boolean vuoto(Object o) {
-        return o == null || o.toString().isBlank();
-    }
-    private static Long toLong(Object o) { return vuoto(o) ? null : Long.valueOf(o.toString()); }
-    private static Integer toInt(Object o) { return vuoto(o) ? null : Integer.valueOf(o.toString()); }
-    private static Double toDouble(Object o) { return vuoto(o) ? null : Double.valueOf(o.toString()); }
-    private static String toStr(Object o) { return vuoto(o) ? null : o.toString().trim(); }
 }

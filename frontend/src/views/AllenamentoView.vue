@@ -76,14 +76,12 @@ const proiezione = computed(() => {
 })
 
 // ---- serie aggiuntive (salvate sul dispositivo, legate a questo allenamento) ----
-function salvaExtra() {
-  ls.set('gt_extra', { allenamento: allenamento.value.id, extra: { ...extra } })
-}
-function caricaExtra() {
+// ---- serie aggiuntive: le tiene il server, qui si specchia solo lo stato ----
+function impostaExtra(mappa) {
   Object.keys(extra).forEach(k => delete extra[k])
-  const s = ls.get('gt_extra', null)
-  if (s && s.allenamento === allenamento.value.id) Object.assign(extra, s.extra)
+  Object.assign(extra, mappa || {})
 }
+
 function creaBozze(e) {
   for (let n = 1; n <= totaleSerie(e); n++) {
     for (const lato of lati(e)) {
@@ -94,17 +92,20 @@ function creaBozze(e) {
     }
   }
 }
-function aggiungiSerie(eg) {
-  extra[eg.id] = (extra[eg.id] || 0) + 1
-  creaBozze(eg)
-  salvaExtra()
+
+async function aggiungiSerie(eg) {
+  occupato.value = true
+  try {
+    impostaExtra(await api(`/allenamenti/${allenamento.value.id}/serie-extra/${eg.id}`, 'POST'))
+    creaBozze(eg)
+  } catch (e) { errore(e) } finally { occupato.value = false }
 }
-function togliSerie(eg) {
-  const n = totaleSerie(eg)
-  extra[eg.id] -= 1
-  if (extra[eg.id] <= 0) delete extra[eg.id]
-  for (const lato of lati(eg)) delete bozze[chiave(eg.id, n, lato)]
-  salvaExtra()
+async function togliSerie(eg) {
+  const n = totaleSerie(eg) // numero della serie che sparisce
+  try {
+    impostaExtra(await api(`/allenamenti/${allenamento.value.id}/serie-extra/${eg.id}`, 'DELETE'))
+    for (const lato of lati(eg)) delete bozze[chiave(eg.id, n, lato)]
+  } catch (e) { errore(e) }
 }
 
 // ---- caricamento ----
@@ -113,7 +114,7 @@ async function carica() {
     const inCorso = await api('/allenamenti/in-corso')
     if (inCorso) {
       allenamento.value = inCorso
-      caricaExtra()
+      impostaExtra(inCorso.serieExtra)
       await caricaEsercizi()
       caricaUltima() // senza await: non blocca la schermata
       if (ripristinatoPer !== inCorso.id) { ripristina(serie.value, esercizi.value.every(eCompleto)); ripristinatoPer = inCorso.id }
@@ -179,7 +180,7 @@ async function avvia() {
   try {
     allenamento.value = await api(`/allenamenti/avvia/${giornoId.value}`, 'POST')
     Object.keys(bozze).forEach(k => delete bozze[k])
-    caricaExtra() // nuovo allenamento: nessuna serie aggiuntiva
+    impostaExtra(allenamento.value.serieExtra)
     ferma()
     ripristinatoPer = allenamento.value.id
     caricaUltima()
@@ -241,7 +242,6 @@ async function termina() {
     esercizi.value = []; serie.value = []
     Object.keys(bozze).forEach(k => delete bozze[k])
     Object.keys(extra).forEach(k => delete extra[k])
-    ls.set('gt_extra', null)
     await caricaSchede()
     caricaUltimo()
     if (usaRange.value) caricaConsigli(id)
