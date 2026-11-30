@@ -23,10 +23,14 @@ const serie = ref([])             // serie già registrate
 const bozze = reactive({})        // valori in digitazione, per "esercizioGiorno_numeroSerie"
 const extra = reactive({})        // serie aggiuntive di questo allenamento: { [esercizioGiornoId]: n }
 const ultimo = ref(null)          // ultimo allenamento eseguito (mostrato prima di iniziarne uno)
-const consigli = ref([]) 
+const consigli = ref([])
 const consigliPer = ref(null)
 const SIMBOLI = { su: '▲', giu: '▼' }
 let ripristinatoPer = null
+
+// Si incrementa a ogni modifica locale delle serie (registra/annulla): un caricamento partito prima
+// porta dati vecchi e non deve sovrascrivere quelli appena aggiornati.
+let versioneSerie = 0
 
 const lati = eg => (eg.unilaterale ? ['SX', 'DX'] : [null])   // un esercizio unilaterale ha una sottoserie per lato
 const chiave = (egId, n, lato) => `${egId}_${n}${lato ? '_' + lato : ''}`
@@ -75,7 +79,6 @@ const proiezione = computed(() => {
   }
 })
 
-// ---- serie aggiuntive (salvate sul dispositivo, legate a questo allenamento) ----
 // ---- serie aggiuntive: le tiene il server, qui si specchia solo lo stato ----
 function impostaExtra(mappa) {
   Object.keys(extra).forEach(k => delete extra[k])
@@ -142,12 +145,14 @@ async function caricaUltimo() {
 }
 
 async function caricaEsercizi() {
+  const versione = versioneSerie
   const [eg, se] = await Promise.all([
     api(`/giorni/${allenamento.value.giorno.id}/esercizi`),
     api(`/allenamenti/${allenamento.value.id}/serie`)
   ])
   esercizi.value = eg
-  serie.value = se
+  // Se nel frattempo hai registrato o annullato una serie, l'elenco letto è più vecchio di quello locale: non lo si applica
+  if (versione === versioneSerie) serie.value = se
   eg.forEach(creaBozze)
 }
 
@@ -158,7 +163,7 @@ async function caricaUltima() {
     const r = await api(`/storico/ultima-volta/${allenamento.value.id}`)
     ultima.value = Object.fromEntries(Object.entries(r).map(([id, lista]) =>
       [id, lista.map(s => `${s.ripetizioniEffettuate}×${s.caricoEffettivo ?? '-'}`)]))
-  } catch {  }
+  } catch { /* non bloccante */ }
 }
 
 // Finito un esercizio, scorre al prossimo da fare (o al pulsante Termina se è tutto completo)
@@ -169,6 +174,16 @@ async function vaiAlProssimo(eg) {
   await nextTick()
   const el = document.getElementById(prossimo ? `eg-${prossimo.id}` : 'btn-termina')
   el?.scrollIntoView({ behavior: 'smooth', block: prossimo ? 'start' : 'center' })
+}
+
+// Rilegge le serie dal server (dopo un errore di rete o al ritorno in primo piano): il server è la fonte di verità
+async function risincronizzaSerie() {
+  if (!allenamento.value) return
+  const versione = versioneSerie
+  try {
+    const se = await api(`/allenamenti/${allenamento.value.id}/serie`)
+    if (versione === versioneSerie) serie.value = se
+  } catch { /* resta lo stato attuale */ }
 }
 
 // ---- azioni ----
@@ -190,13 +205,17 @@ async function avvia() {
 
 async function spunta(eg, n, lato = null) {
   const b = bozze[chiave(eg.id, n, lato)]
+  if (!b) return // bozza non ancora pronta: nessun errore in console, il tocco si può ripetere
   if (b.rip === null || b.rip === '') return toast('Inserisci le ripetizioni effettuate.', 'errore')
+  versioneSerie++
   occupato.value = true
   try {
     const nuova = await api(`/allenamenti/${allenamento.value.id}/serie`, 'POST', {
       esercizioGiornoId: eg.id, numeroSerie: n, ripetizioniEffettuate: b.rip, caricoEffettivo: b.car, lato
     })
-    serie.value.push(nuova)
+    versioneSerie++
+    // Se la serie c'è già (ad esempio un caricamento arrivato prima) non va duplicata
+    if (!serie.value.some(s => s.id === nuova.id)) serie.value.push(nuova)
     azzeraRitardo() // serie registrata: il ritardo si ferma (se parte un nuovo recupero, riparte il timer)
     // le serie successive non ancora toccate ereditano i valori appena confermati
     for (let k = n + 1; k <= totaleSerie(eg); k++) {
@@ -212,20 +231,26 @@ async function spunta(eg, n, lato = null) {
     vaiAlProssimo(eg)
   } catch (e) {
     errore(e)
-    serie.value = await api(`/allenamenti/${allenamento.value.id}/serie`).catch(() => serie.value)
+    // La risposta può essersi persa anche se il server ha salvato: si rilegge lo stato vero
+    await risincronizzaSerie()
   } finally { occupato.value = false }
 }
 
 async function annulla(s) {
+  versioneSerie++
   occupato.value = true
   try {
     await api(`/allenamenti/${allenamento.value.id}/serie/${s.id}`, 'DELETE')
+    versioneSerie++
     const eraUltima = serie.value.every(x => new Date(x.timestampCompletamento) <= new Date(s.timestampCompletamento))
     serie.value = serie.value.filter(x => x.id !== s.id)
     const b = bozze[chiave(s.esercizioGiorno.id, s.numeroSerie, s.lato || null)]
     if (b) { b.rip = s.ripetizioniEffettuate; b.car = s.caricoEffettivo; b.toccato = true } // si riparte dai valori da correggere
     if (eraUltima) ferma()
-  } catch (e) { errore(e) } finally { occupato.value = false }
+  } catch (e) {
+    errore(e)
+    await risincronizzaSerie()
+  } finally { occupato.value = false }
 }
 
 async function termina() {
@@ -267,6 +292,11 @@ async function applicaConsigli() {
 }
 
 onActivated(carica)
+
+// Al ritorno in primo piano (telefono sbloccato, cambio app) si rilegge lo stato delle serie dal server
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && allenamento.value && !occupato.value) risincronizzaSerie()
+})
 </script>
 
 <template>

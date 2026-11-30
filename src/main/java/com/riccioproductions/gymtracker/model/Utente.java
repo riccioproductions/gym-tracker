@@ -3,8 +3,11 @@ package com.riccioproductions.gymtracker.model;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.ToString;
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
 
 @Entity
 @Data
@@ -37,4 +40,15 @@ public class Utente {
     private LocalDateTime resetScadenza;
 
     private LocalDateTime dataCreazione = LocalDateTime.now();
+
+    // Impostazioni dell'app (colore, recuperi, ecc.) salvate sull'account, così valgono su ogni dispositivo.
+    // Chiave -> valore come testo; i tipi li gestisce ImpostazioniService.
+    @JsonIgnore
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @ElementCollection
+    @CollectionTable(name = "utente_impostazioni", joinColumns = @JoinColumn(name = "utente_id"))
+    @MapKeyColumn(name = "chiave", length = 40)
+    @Column(name = "valore", length = 40)
+    private Map<String, String> impostazioni = new HashMap<>();
 }
