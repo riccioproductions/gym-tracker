@@ -3,6 +3,7 @@ import { ref, watch, onActivated } from 'vue'
 import { api } from '../api'
 import { errore, conferma } from '../composables/useUi'
 import StoricoCard from '../components/StoricoCard.vue'
+import AndamentoModal from '../components/AndamentoModal.vue'
 
 const schede = ref([])
 const giorni = ref([])
@@ -12,6 +13,7 @@ const voci = ref([])
 const mostraGiorno = ref(true)
 const messaggio = ref('')
 const caricamento = ref(false)
+const andamento = ref({ id: null, nome: '' }) // esercizio di cui si sta guardando il grafico
 
 async function init() {
   try {
@@ -95,6 +97,10 @@ async function elimina(id) {
 
     <p v-if="caricamento" class="vuoto">Caricamento…</p>
     <p v-else-if="messaggio" class="vuoto">{{ messaggio }}</p>
-    <StoricoCard v-for="v in voci" :key="v.id" :voce="v" :mostra-giorno="mostraGiorno" @elimina="elimina" />
+    <StoricoCard v-for="v in voci" :key="v.id" :voce="v" :mostra-giorno="mostraGiorno"
+                 @elimina="elimina" @andamento="(id, nome) => andamento = { id, nome }" />
+
+    <AndamentoModal :esercizio-giorno-id="andamento.id" :nome="andamento.nome"
+                    @chiudi="andamento = { id: null, nome: '' }" />
   </section>
 </template>

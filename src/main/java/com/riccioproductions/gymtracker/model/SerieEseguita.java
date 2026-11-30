@@ -21,7 +21,13 @@ public class SerieEseguita {
     @ManyToOne
     @JoinColumn(name = "esercizio_giorno_id", nullable = false)
     private EsercizioGiorno esercizioGiorno;
-    
+
+    // L'esercizio del catalogo che era nello slot quando la serie è stata registrata.
+    // Serve a tenere separati i dati se poi lo slot viene sostituito con un altro esercizio.
+    @ManyToOne
+    @JoinColumn(name = "esercizio_id")
+    private Esercizio esercizio;
+
     private String nomeEsercizio;
 
     private Integer numeroSerie;

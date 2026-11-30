@@ -82,6 +82,7 @@ public class AllenamentoService {
         SerieEseguita serie = new SerieEseguita();
         serie.setAllenamento(allenamento);
         serie.setEsercizioGiorno(eg);
+        serie.setEsercizio(eg.getEsercizio()); // esercizio del catalogo al momento della serie
         serie.setNomeEsercizio(eg.getEsercizio().getNome());
         serie.setNumeroSerie(numeroSerie);
         serie.setLato(latoNorm);

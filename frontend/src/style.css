@@ -242,6 +242,11 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; padding: 0; acc
 .storico-testa { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .storico-esercizio { padding: 8px 0; border-top: 1px solid var(--line); }
 .storico-esercizio strong { margin-right: 6px; }
+.nome-esercizio {
+  margin-right: 6px; padding: 0; border: 0; background: none; color: var(--chalk);
+  font: 700 1rem var(--body); cursor: pointer; text-align: left;
+  text-decoration: underline dotted var(--chalk-faint); text-underline-offset: 4px;
+}
 .serie-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .serie-chips .tag { font-size: 1rem; color: var(--chalk); }
 .trend-su { color: var(--accent-text); font-weight: 700; }

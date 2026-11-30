@@ -4,7 +4,7 @@ import { dataIt, oraIt, durataIt } from '../utils'
 import { storicoSoloMinimo, durataObiettivo } from '../composables/useSettings'
 
 const props = defineProps({ voce: Object, mostraGiorno: Boolean })
-defineEmits(['elimina'])
+defineEmits(['elimina', 'andamento'])
 
 const SIMBOLI = { su: '▲', giu: '▼', uguale: '=' }
 
@@ -46,7 +46,8 @@ const esercizi = computed(() => props.voce.esercizi.map(e => ({
 
     <p v-if="!esercizi.length" class="dim">Nessuna serie registrata.</p>
     <div v-for="e in esercizi" :key="e.esercizioGiornoId" class="storico-esercizio">
-      <strong>{{ e.nome }}</strong>
+      <button type="button" class="nome-esercizio" title="Vedi l'andamento del carico"
+              @click="$emit('andamento', e.esercizioGiornoId, e.nome)">{{ e.nome }}</button>
       <span v-if="e.trend" :class="'trend-' + e.trend.tipo" :title="e.trend.titolo" :aria-label="e.trend.titolo">{{ SIMBOLI[e.trend.tipo] }}</span>
       <div class="serie-chips">
         <span v-for="s in e.mostrate" :key="s.id" class="tag num">{{ s.lato ? s.lato + ' ' : '' }}{{ s.ripetizioniEffettuate }}×{{ s.caricoEffettivo ?? '-' }}kg</span>

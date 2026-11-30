@@ -1,8 +1,10 @@
 package com.riccioproductions.gymtracker.service;
 
 import com.riccioproductions.gymtracker.model.Allenamento;
+import com.riccioproductions.gymtracker.model.EsercizioGiorno;
 import com.riccioproductions.gymtracker.model.SerieEseguita;
 import com.riccioproductions.gymtracker.model.StatoAllenamento;
+import com.riccioproductions.gymtracker.repository.EsercizioGiornoRepository;
 import com.riccioproductions.gymtracker.repository.SerieEseguitaRepository;
 import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
@@ -13,17 +15,21 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 // Regole di dominio dello storico (prima stavano nel frontend):
 //  - negli esercizi unilaterali, per ogni serie conta il lato più debole (meno ripetizioni);
-//  - il trend confronta ogni sessione con la precedente dello STESSO giorno: il carico ha priorità sulle ripetizioni;
-//  - "ultima volta": le serie dell'ultimo allenamento completato dello stesso giorno.
+//  - il trend confronta ogni sessione con la precedente dello STESSO giorno e dello STESSO esercizio
+//    (se uno slot viene sostituito con un altro esercizio, il confronto riparte da zero):
+//    il carico ha priorità sulle ripetizioni;
+//  - "ultima volta": le serie dell'ultimo allenamento completato dello stesso giorno, solo per l'esercizio attuale.
 @Service
 public class StoricoService {
 
     public record SerieVista(Long id, Long esercizioGiornoId, Integer numeroSerie, String lato,
-                             Integer ripetizioniEffettuate, Double caricoEffettivo) {}
+                             Integer ripetizioniEffettuate, Double caricoEffettivo, Long esercizioId) {}
 
     /** tipo: "su" | "giu" | "uguale" */
     public record Trend(String tipo, String titolo) {}
@@ -35,6 +41,10 @@ public class StoricoService {
     public record StoricoVoce(Long id, Long giornoId, String giornoNome, LocalDateTime dataInizio,
                               LocalDateTime dataFine, StatoAllenamento stato, List<EsercizioStorico> esercizi) {}
 
+    public record PuntoAndamento(LocalDateTime data, double caricoMassimo, int ripetizioni) {}
+
+    public record Andamento(String nome, List<PuntoAndamento> punti) {}
+
     private record Riepilogo(int totaleRipetizioni, double caricoMassimo) {}
 
     private static final Comparator<SerieVista> ORDINE = Comparator
@@ -43,10 +53,13 @@ public class StoricoService {
 
     private final AllenamentoService allenamenti;
     private final SerieEseguitaRepository serieRepository;
+    private final EsercizioGiornoRepository esercizioGiornoRepository;
 
-    public StoricoService(AllenamentoService allenamenti, SerieEseguitaRepository serieRepository) {
+    public StoricoService(AllenamentoService allenamenti, SerieEseguitaRepository serieRepository,
+                          EsercizioGiornoRepository esercizioGiornoRepository) {
         this.allenamenti = allenamenti;
         this.serieRepository = serieRepository;
+        this.esercizioGiornoRepository = esercizioGiornoRepository;
     }
 
     /** Ultimi allenamenti dell'utente, ognuno con il trend rispetto alla sessione precedente dello stesso giorno. */
@@ -74,20 +87,44 @@ public class StoricoService {
         return out;
     }
 
-    /** Serie (lato più debole) dell'ultimo allenamento completato dello stesso giorno, per esercizio-del-giorno. */
+    /** Serie (lato più debole) dell'ultimo allenamento completato dello stesso giorno, per esercizio-del-giorno.
+     *  Contano solo le serie dell'esercizio che è attualmente nello slot. */
     public Map<Long, List<SerieVista>> ultimaVolta(Long utenteId, Long allenamentoId) {
         Allenamento corrente = allenamenti.trovaPerId(allenamentoId, utenteId);
+        Map<Long, Long> attuali = esercizioGiornoRepository
+                .findByGiornoIdOrderByOrdineAsc(corrente.getGiorno().getId()).stream()
+                .collect(Collectors.toMap(EsercizioGiorno::getId, e -> e.getEsercizio().getId()));
         Map<Long, List<SerieVista>> out = new LinkedHashMap<>();
         allenamenti.storicoPerGiorno(utenteId, corrente.getGiorno().getId()).stream()
                 .filter(a -> !a.getId().equals(allenamentoId) && a.getStato() == StatoAllenamento.COMPLETATO)
                 .findFirst()
                 .ifPresent(prec -> {
                     for (SerieVista s : compatta(serieRepository.findByAllenamentoId(prec.getId()))) {
+                        if (!Objects.equals(attuali.get(s.esercizioGiornoId()), s.esercizioId())) continue;
                         out.computeIfAbsent(s.esercizioGiornoId(), k -> new ArrayList<>()).add(s);
                     }
                     out.values().forEach(l -> l.sort(ORDINE));
                 });
         return out;
+    }
+
+    /** Carico massimo (e ripetizioni totali) dell'esercizio attualmente nello slot, sessione per sessione, dal più vecchio. */
+    public Andamento andamento(Long utenteId, Long esercizioGiornoId) {
+        EsercizioGiorno eg = esercizioGiornoRepository.findByIdAndGiornoSchedaUtenteId(esercizioGiornoId, utenteId)
+                .orElseThrow(() -> new RuntimeException("Esercizio del giorno non trovato: " + esercizioGiornoId));
+        Long esId = eg.getEsercizio().getId();
+        List<Allenamento> storico = allenamenti.storicoPerGiorno(utenteId, eg.getGiorno().getId()); // dal più recente
+        List<PuntoAndamento> punti = new ArrayList<>();
+        for (int i = storico.size() - 1; i >= 0; i--) {
+            Allenamento a = storico.get(i);
+            List<SerieVista> mie = compatta(serieRepository.findByAllenamentoId(a.getId()).stream()
+                    .filter(s -> s.getEsercizioGiorno().getId().equals(esercizioGiornoId)
+                            && esId.equals(esercizioId(s)))
+                    .toList());
+            Riepilogo r = riepilogo(mie).get(esercizioGiornoId);
+            if (r != null) punti.add(new PuntoAndamento(a.getDataInizio(), r.caricoMassimo(), r.totaleRipetizioni()));
+        }
+        return new Andamento(eg.getEsercizio().getNome(), punti);
     }
 
     // ---------------------------------------------------------------------------------
@@ -97,8 +134,14 @@ public class StoricoService {
         List<SerieVista> tutte = serie.stream().map(s -> vista(s, false)).toList();
         List<SerieVista> minime = compatta(serie);
         Map<Long, Riepilogo> attuale = riepilogo(minime);
-        Map<Long, Riepilogo> precedente = prec == null
-                ? Map.of() : riepilogo(compatta(serieDi(prec.getId(), cache)));
+
+        // Il confronto vale solo se nella sessione precedente lo slot conteneva lo stesso esercizio
+        Map<Long, Long> esDi = new HashMap<>();
+        for (SerieVista s : minime) esDi.putIfAbsent(s.esercizioGiornoId(), s.esercizioId());
+        Map<Long, Riepilogo> precedente = prec == null ? Map.of() : riepilogo(
+                compatta(serieDi(prec.getId(), cache)).stream()
+                        .filter(s -> Objects.equals(s.esercizioId(), esDi.get(s.esercizioGiornoId())))
+                        .toList());
 
         // Esercizi nell'ordine in cui compaiono le serie
         Map<Long, String> nomi = new LinkedHashMap<>();
@@ -167,10 +210,18 @@ public class StoricoService {
 
     private static SerieVista vista(SerieEseguita s, boolean togliLato) {
         return new SerieVista(s.getId(), s.getEsercizioGiorno().getId(), s.getNumeroSerie(),
-                togliLato || senzaLato(s) ? null : s.getLato(), s.getRipetizioniEffettuate(), s.getCaricoEffettivo());
+                togliLato || senzaLato(s) ? null : s.getLato(), s.getRipetizioniEffettuate(),
+                s.getCaricoEffettivo(), esercizioId(s));
     }
 
+    // Le serie vecchie senza collegamento ricadono sull'esercizio attuale dello slot
+    private static Long esercizioId(SerieEseguita s) {
+        return s.getEsercizio() != null ? s.getEsercizio().getId() : s.getEsercizioGiorno().getEsercizio().getId();
+    }
+
+    // Il nome segue il catalogo: se rinomini un esercizio, si aggiorna anche nello storico
     private static String nome(SerieEseguita s) {
+        if (s.getEsercizio() != null) return s.getEsercizio().getNome();
         String n = s.getNomeEsercizio();
         return n != null && !n.isBlank() ? n : s.getEsercizioGiorno().getEsercizio().getNome();
     }

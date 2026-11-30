@@ -147,6 +147,10 @@ public class ImportService {
                 SerieEseguita s = new SerieEseguita();
                 s.setAllenamento(a);
                 s.setEsercizioGiorno(eg);
+                // L'esercizio del catalogo della serie (i backup vecchi non lo hanno: si usa quello dello slot)
+                String nomeEsSerie = txt(obj(sm.get("esercizio")), "nome");
+                Esercizio esSerie = nomeEsSerie == null ? null : catalogo.get(chiave(nomeEsSerie));
+                s.setEsercizio(esSerie != null ? esSerie : eg.getEsercizio());
                 String nomeEs = txt(sm, "nomeEsercizio");
                 s.setNomeEsercizio(nomeEs != null ? nomeEs : eg.getEsercizio().getNome());
                 s.setNumeroSerie(numero);
