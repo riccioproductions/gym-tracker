@@ -34,10 +34,11 @@ public class EsercizioGiornoService {
     }
 
     // L'ordine non lo decide il client: un esercizio nuovo va in fondo, uno modificato resta dov'è.
-    // Per spostarlo si usa riordina().
+    // Per spostarlo si usa riordina(). Il giorno viene bloccato fino a fine transazione, così due richieste
+    // ravvicinate (due "aggiungi", o "aggiungi" e "sposta") non si sovrappongono.
     @Transactional
     public EsercizioGiorno salva(Long utenteId, Long giornoId, Long esercizioId, EsercizioGiorno eg) {
-        Giorno giorno = giornoService.trovaPerId(giornoId, utenteId);
+        Giorno giorno = giornoService.trovaPerIdPerModifica(giornoId, utenteId);
         Esercizio esercizio = esercizioService.trovaPerId(esercizioId, utenteId);
         if (eg.getRipetizioniMax() != null && eg.getRipetizioniTarget() != null && eg.getRipetizioniMax() < eg.getRipetizioniTarget()) {
             throw new RuntimeException("Il massimo del range non può essere minore del minimo.");
@@ -59,7 +60,7 @@ public class EsercizioGiornoService {
     /** Imposta l'ordine 1..n secondo l'elenco di id ricevuto. L'elenco deve contenere esattamente gli esercizi del giorno. */
     @Transactional
     public List<EsercizioGiorno> riordina(Long utenteId, Long giornoId, List<Long> ids) {
-        giornoService.trovaPerId(giornoId, utenteId);
+        giornoService.trovaPerIdPerModifica(giornoId, utenteId);
         List<EsercizioGiorno> attuali = repository.findByGiornoIdOrderByOrdineAsc(giornoId);
         Map<Long, EsercizioGiorno> perId = attuali.stream()
                 .collect(Collectors.toMap(EsercizioGiorno::getId, Function.identity()));

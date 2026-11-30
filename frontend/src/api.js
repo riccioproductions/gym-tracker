@@ -2,12 +2,16 @@ import { token, esci } from './composables/useAuth'
 
 // In produzione è relativo (stesso server di Spring). Per un backend altrove: VITE_API_BASE=http://host:8080/api
 const BASE = import.meta.env.VITE_API_BASE || '/api'
+const TIMEOUT_MS = 15000 // senza limite, una richiesta bloccata dalla rete lascerebbe l'app in attesa all'infinito
 
 export async function api(percorso, metodo = 'GET', corpo = null) {
   let risposta
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
   try {
     risposta = await fetch(BASE + percorso, {
       method: metodo,
+      signal: ctrl.signal,
       headers: {
         'Content-Type': 'application/json',
         ...(token.value ? { Authorization: `Bearer ${token.value}` } : {})
@@ -16,6 +20,8 @@ export async function api(percorso, metodo = 'GET', corpo = null) {
     })
   } catch {
     throw new Error('Server non raggiungibile. Controlla la connessione.')
+  } finally {
+    clearTimeout(timer)
   }
   const testo = await risposta.text()
   let dati = null

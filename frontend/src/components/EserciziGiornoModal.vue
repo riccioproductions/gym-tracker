@@ -11,6 +11,7 @@ const emit = defineEmits(['chiudi'])
 
 const catalogo = ref([])
 const lista = ref([])
+const spostando = ref(false) // finché una richiesta di riordino è in corso, le frecce sono bloccate
 const vuotoForm = () => ({ aperto: false, id: null, esercizioId: '', serie: null, rip: null, carico: null, note: '', unilaterale: false, ripMax: null })
 const form = reactive(vuotoForm())
 
@@ -30,7 +31,7 @@ async function carica(id = props.giorno?.id) {
 
 function apriForm(eg = null) {
   Object.assign(form, vuotoForm(), eg ? {
-    id: eg.id, esercizioId: eg.esercizio.id, serie: eg.serie, rip: eg.ripetizioniTarget, ripMax: eg.ripetizioniMax ?? null, 
+    id: eg.id, esercizioId: eg.esercizio.id, serie: eg.serie, rip: eg.ripetizioniTarget, ripMax: eg.ripetizioniMax ?? null,
     carico: eg.carico, note: eg.note ?? '', unilaterale: !!eg.unilaterale
   } : {}, { aperto: true })
 }
@@ -54,7 +55,7 @@ async function salva() {
 }
 
 async function elimina(eg) {
-  const giornoId = props.giorno?.id 
+  const giornoId = props.giorno?.id
   if (!giornoId) return
   if (!await conferma("Confermi l'eliminazione di questo esercizio dal giorno?")) return
   try {
@@ -63,14 +64,20 @@ async function elimina(eg) {
   } catch (e) { errore(e) }
 }
 
+// Una richiesta alla volta: ogni spostamento parte dalla lista aggiornata dal server, mai da una versione vecchia
 async function sposta(i, delta) {
+  if (spostando.value) return
   const j = i + delta
   if (j < 0 || j >= lista.value.length) return
   const ids = lista.value.map(eg => eg.id)
   ;[ids[i], ids[j]] = [ids[j], ids[i]]
+  spostando.value = true
   try {
     lista.value = await api(`/giorni/${props.giorno.id}/esercizi/ordine`, 'PUT', { ids })
-  } catch (e) { errore(e) }
+  } catch (e) {
+    errore(e)
+    try { await carica() } catch { /* resta la lista attuale */ }
+  } finally { spostando.value = false }
 }
 
 const ripTxt = eg => (usaRange.value && eg.ripetizioniMax ? `${eg.ripetizioniTarget ?? '-'}-${eg.ripetizioniMax}` : (eg.ripetizioniTarget ?? '-'))
@@ -88,8 +95,8 @@ const ripTxt = eg => (usaRange.value && eg.ripetizioniMax ? `${eg.ripetizioniTar
           <span v-if="eg.note" class="dim">{{ eg.note }}</span>
         </div>
         <div class="riga-azioni">
-          <button class="btn btn-ghost btn-sm" :disabled="i === 0" @click="sposta(i, -1)" aria-label="Sposta su">↑</button>
-          <button class="btn btn-ghost btn-sm" :disabled="i === lista.length - 1" @click="sposta(i, 1)" aria-label="Sposta giù">↓</button>
+          <button class="btn btn-ghost btn-sm" :disabled="i === 0 || spostando" @click="sposta(i, -1)" aria-label="Sposta su">↑</button>
+          <button class="btn btn-ghost btn-sm" :disabled="i === lista.length - 1 || spostando" @click="sposta(i, 1)" aria-label="Sposta giù">↓</button>
           <button class="btn btn-sm" @click="apriForm(eg)">Modifica</button>
           <button class="btn btn-pericolo btn-sm" @click="elimina(eg)">Elimina</button>
         </div>
@@ -110,19 +117,19 @@ const ripTxt = eg => (usaRange.value && eg.ripetizioniMax ? `${eg.ripetizioniTar
       </select>
     </label>
     <div class="tre-colonne">
-  <Stepper v-model="form.serie" etichetta="Serie" :min="1" />
-  <template v-if="usaRange">
-    <Stepper v-model="form.rip" etichetta="Rip. min" :min="1" />
-    <Stepper v-model="form.ripMax" etichetta="Rip. max" :min="1" />
-  </template>
-  <template v-else>
-    <Stepper v-model="form.rip" etichetta="Rip. target" :min="1" />
-    <Stepper v-model="form.carico" etichetta="Carico (kg)" :step="passoKg" decimale />
-  </template>
-</div>
-<div v-if="usaRange" class="campo">
-  <Stepper v-model="form.carico" etichetta="Carico (kg)" :step="passoKg" decimale />
-</div>
+      <Stepper v-model="form.serie" etichetta="Serie" :min="1" />
+      <template v-if="usaRange">
+        <Stepper v-model="form.rip" etichetta="Rip. min" :min="1" />
+        <Stepper v-model="form.ripMax" etichetta="Rip. max" :min="1" />
+      </template>
+      <template v-else>
+        <Stepper v-model="form.rip" etichetta="Rip. target" :min="1" />
+        <Stepper v-model="form.carico" etichetta="Carico (kg)" :step="passoKg" decimale />
+      </template>
+    </div>
+    <div v-if="usaRange" class="campo">
+      <Stepper v-model="form.carico" etichetta="Carico (kg)" :step="passoKg" decimale />
+    </div>
     <label class="campo"><span>Note (facoltative)</span><input v-model="form.note"></label>
     <label class="interruttore campo"><input type="checkbox" v-model="form.unilaterale"><span>Esercizio unilaterale (serie separate per SX e DX)</span></label>
     <template #piede>

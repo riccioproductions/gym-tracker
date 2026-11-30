@@ -29,6 +29,13 @@ public class GiornoService {
                 .orElseThrow(() -> new RuntimeException("Giorno non trovato: " + id));
     }
 
+    /** Come trovaPerId, ma blocca il giorno fino a fine transazione: da chiamare solo da metodi @Transactional
+     *  che cambiano gli esercizi del giorno o il loro ordine. */
+    public Giorno trovaPerIdPerModifica(Long id, Long utenteId) {
+        return repository.findForUpdate(id, utenteId)
+                .orElseThrow(() -> new RuntimeException("Giorno non trovato: " + id));
+    }
+
     public Giorno salva(Long utenteId, Long schedaId, Giorno giorno) {
         Scheda scheda = schedaService.trovaPerId(schedaId, utenteId);
 

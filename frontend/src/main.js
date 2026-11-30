@@ -4,6 +4,7 @@ import App from './App.vue'
 import { sbloccaAudio } from './composables/useRestTimer'
 import { token } from './composables/useAuth'
 import { assicuraPush } from './composables/usePush'
+import { sincronizzaImpostazioni } from './composables/useSync'
 import './composables/useSettings' // applica subito il colore scelto
 import './style.css'
 
@@ -31,6 +32,9 @@ router.beforeEach(to => {
 document.addEventListener('pointerdown', sbloccaAudio, { passive: true })
 
 createApp(App).use(router).mount('#app')
+
+// Le impostazioni stanno sull'account: all'avvio si allineano con il server
+if (token.value) sincronizzaImpostazioni()
 
 // Service worker per le notifiche push; se il permesso c'è già, riallinea la sottoscrizione col server
 if ('serviceWorker' in navigator) {

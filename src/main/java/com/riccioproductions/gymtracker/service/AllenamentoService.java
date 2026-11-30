@@ -71,13 +71,14 @@ public class AllenamentoService {
             throw new RuntimeException("Lato non valido: " + lato);
         }
 
-        boolean giaPresente = serieRepository.findByAllenamentoId(allenamentoId).stream()
-                .anyMatch(s -> s.getEsercizioGiorno().getId().equals(esercizioGiornoId)
+        // Operazione ripetibile: se la serie è già registrata (ad esempio la risposta si è persa per la rete
+        // e il client riprova) si restituisce quella esistente invece di dare errore.
+        Optional<SerieEseguita> esistente = serieRepository.findByAllenamentoId(allenamentoId).stream()
+                .filter(s -> s.getEsercizioGiorno().getId().equals(esercizioGiornoId)
                         && s.getNumeroSerie().equals(numeroSerie)
-                        && Objects.equals(s.getLato(), latoNorm));
-        if (giaPresente) {
-            throw new RuntimeException("Serie " + numeroSerie + (latoNorm != null ? " " + latoNorm : "") + " già registrata");
-        }
+                        && Objects.equals(s.getLato(), latoNorm))
+                .findFirst();
+        if (esistente.isPresent()) return esistente.get();
 
         SerieEseguita serie = new SerieEseguita();
         serie.setAllenamento(allenamento);
@@ -101,7 +102,7 @@ public class AllenamentoService {
     @Transactional
     public SerieEseguita modificaSerie(Long utenteId, Long allenamentoId, Long serieId,
                                        Integer ripetizioni, Double carico) {
-    	controllaValoriSerie(null, ripetizioni, carico);
+        controllaValoriSerie(null, ripetizioni, carico);
         SerieEseguita s = trovaSerie(utenteId, allenamentoId, serieId);
         if (ripetizioni != null) s.setRipetizioniEffettuate(ripetizioni);
         s.setCaricoEffettivo(carico);
@@ -117,7 +118,7 @@ public class AllenamentoService {
         }
         return s;
     }
-    
+
     private static void controllaValoriSerie(Integer numeroSerie, Integer ripetizioni, Double carico) {
         if (numeroSerie != null && (numeroSerie < 1 || numeroSerie > 100)) {
             throw new RuntimeException("Numero di serie non valido.");
