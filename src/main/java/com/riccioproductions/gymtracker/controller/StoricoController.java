@@ -2,6 +2,7 @@ package com.riccioproductions.gymtracker.controller;
 
 import com.riccioproductions.gymtracker.model.Utente;
 import com.riccioproductions.gymtracker.service.StoricoService;
+import com.riccioproductions.gymtracker.service.StoricoService.Andamento;
 import com.riccioproductions.gymtracker.service.StoricoService.SerieVista;
 import com.riccioproductions.gymtracker.service.StoricoService.StoricoVoce;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -36,5 +37,11 @@ public class StoricoController {
     public Map<Long, List<SerieVista>> ultimaVolta(@AuthenticationPrincipal Utente utente,
                                                    @PathVariable Long allenamentoId) {
         return service.ultimaVolta(utente.getId(), allenamentoId);
+    }
+
+    // Andamento del carico massimo, sessione per sessione, dell'esercizio attualmente nello slot indicato
+    @GetMapping("/andamento/{esercizioGiornoId}")
+    public Andamento andamento(@AuthenticationPrincipal Utente utente, @PathVariable Long esercizioGiornoId) {
+        return service.andamento(utente.getId(), esercizioGiornoId);
     }
 }
