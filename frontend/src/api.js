@@ -4,10 +4,10 @@ import { token, esci } from './composables/useAuth'
 const BASE = import.meta.env.VITE_API_BASE || '/api'
 const TIMEOUT_MS = 15000 // senza limite, una richiesta bloccata dalla rete lascerebbe l'app in attesa all'infinito
 
-export async function api(percorso, metodo = 'GET', corpo = null) {
+export async function api(percorso, metodo = 'GET', corpo = null, timeoutMs = TIMEOUT_MS) {
   let risposta
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
     risposta = await fetch(BASE + percorso, {
       method: metodo,
@@ -19,7 +19,9 @@ export async function api(percorso, metodo = 'GET', corpo = null) {
       body: corpo ? JSON.stringify(corpo) : undefined
     })
   } catch {
-    throw new Error('Server non raggiungibile. Controlla la connessione.')
+    const err = new Error('Server non raggiungibile. Controlla la connessione.')
+    err.rete = true // errore di rete/timeout: la richiesta si può ripetere
+    throw err
   } finally {
     clearTimeout(timer)
   }

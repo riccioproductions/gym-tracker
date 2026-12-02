@@ -12,7 +12,7 @@ import java.util.Optional;
 public interface GiornoRepository extends JpaRepository<Giorno, Long> {
 
     // A parità di "ordine" decide l'id: l'elenco è sempre nello stesso ordine
-    @Query("select g from Giorno g where g.scheda.id = :schedaId order by g.ordine asc, g.id asc")
+    @Query("select g from Giorno g where g.scheda.id = :schedaId order by coalesce(g.ordine, 0) asc, g.id asc")
     List<Giorno> findBySchedaIdOrderByOrdineAsc(@Param("schedaId") Long schedaId);
 
     // Il proprietario del giorno è il proprietario della sua scheda

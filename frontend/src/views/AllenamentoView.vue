@@ -203,6 +203,14 @@ async function avvia() {
   } catch (e) { errore(e) } finally { occupato.value = false }
 }
 
+// Invio della serie con un secondo tentativo automatico se la rete non risponde (il server accetta lo stesso invio due volte)
+async function inviaSerie(corpo) {
+  for (let tentativo = 1; ; tentativo++) {
+    try { return await api(`/allenamenti/${allenamento.value.id}/serie`, 'POST', corpo, 6000) }
+    catch (e) { if (!e.rete || tentativo >= 2) throw e }
+  }
+}
+
 async function spunta(eg, n, lato = null) {
   const b = bozze[chiave(eg.id, n, lato)]
   if (!b) return // bozza non ancora pronta: nessun errore in console, il tocco si può ripetere
@@ -210,7 +218,7 @@ async function spunta(eg, n, lato = null) {
   versioneSerie++
   occupato.value = true
   try {
-    const nuova = await api(`/allenamenti/${allenamento.value.id}/serie`, 'POST', {
+    const nuova = await inviaSerie({
       esercizioGiornoId: eg.id, numeroSerie: n, ripetizioniEffettuate: b.rip, caricoEffettivo: b.car, lato
     })
     versioneSerie++
@@ -232,7 +240,7 @@ async function spunta(eg, n, lato = null) {
   } catch (e) {
     errore(e)
     // La risposta può essersi persa anche se il server ha salvato: si rilegge lo stato vero
-    await risincronizzaSerie()
+    risincronizzaSerie() // senza await: i pulsanti si sbloccano subito
   } finally { occupato.value = false }
 }
 
@@ -249,7 +257,7 @@ async function annulla(s) {
     if (eraUltima) ferma()
   } catch (e) {
     errore(e)
-    await risincronizzaSerie()
+    risincronizzaSerie() // senza await: i pulsanti si sbloccano subito
   } finally { occupato.value = false }
 }
 
