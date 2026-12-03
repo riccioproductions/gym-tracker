@@ -4,6 +4,7 @@ import { api } from '../api'
 import { errore, conferma } from '../composables/useUi'
 import StoricoCard from '../components/StoricoCard.vue'
 import AndamentoModal from '../components/AndamentoModal.vue'
+import PesoModal from '../components/PesoModal.vue'
 
 const schede = ref([])
 const giorni = ref([])
@@ -14,6 +15,7 @@ const mostraGiorno = ref(true)
 const messaggio = ref('')
 const caricamento = ref(false)
 const andamento = ref({ id: null, nome: '' }) // esercizio di cui si sta guardando il grafico
+const pesoAperto = ref(false)                 // popup del peso corporeo
 
 async function init() {
   try {
@@ -75,7 +77,10 @@ async function elimina(id) {
 
 <template>
   <section>
-    <header class="titolo-pagina"><h1>Storico allenamenti</h1></header>
+    <header class="titolo-pagina">
+      <h1>Storico allenamenti</h1>
+      <button class="btn btn-sm" @click="pesoAperto = true">Peso corporeo</button>
+    </header>
 
     <div class="card filtri">
       <label class="campo">
@@ -102,5 +107,7 @@ async function elimina(id) {
 
     <AndamentoModal :esercizio-giorno-id="andamento.id" :nome="andamento.nome"
                     @chiudi="andamento = { id: null, nome: '' }" />
+
+    <PesoModal :aperto="pesoAperto" @chiudi="pesoAperto = false" />
   </section>
 </template>
