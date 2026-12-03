@@ -3,6 +3,7 @@ package com.riccioproductions.gymtracker.service;
 import com.riccioproductions.gymtracker.model.Utente;
 import com.riccioproductions.gymtracker.repository.AllenamentoRepository;
 import com.riccioproductions.gymtracker.repository.EsercizioRepository;
+import com.riccioproductions.gymtracker.repository.PesoCorporeoRepository;
 import com.riccioproductions.gymtracker.repository.PushSottoscrizioneRepository;
 import com.riccioproductions.gymtracker.repository.SchedaRepository;
 import com.riccioproductions.gymtracker.repository.UtenteRepository;
@@ -23,18 +24,21 @@ public class AccountService {
     private final EsercizioRepository esercizi;
     private final AllenamentoRepository allenamenti;
     private final PushSottoscrizioneRepository push;
+    private final PesoCorporeoRepository pesi;
     private final NotificheService notifiche;
     private final PasswordEncoder encoder;
     private final LimitatoreTentativi limitatore;
 
     public AccountService(UtenteRepository utenti, SchedaRepository schede, EsercizioRepository esercizi,
                           AllenamentoRepository allenamenti, PushSottoscrizioneRepository push,
-                          NotificheService notifiche, PasswordEncoder encoder, LimitatoreTentativi limitatore) {
+                          PesoCorporeoRepository pesi, NotificheService notifiche, PasswordEncoder encoder,
+                          LimitatoreTentativi limitatore) {
         this.utenti = utenti;
         this.schede = schede;
         this.esercizi = esercizi;
         this.allenamenti = allenamenti;
         this.push = push;
+        this.pesi = pesi;
         this.notifiche = notifiche;
         this.encoder = encoder;
         this.limitatore = limitatore;
@@ -54,6 +58,9 @@ public class AccountService {
 
         notifiche.annulla(utenteId);
         svuotaDati(utenteId);
+        // Il peso corporeo non fa parte del backup/import: si cancella solo con l'account
+        pesi.deleteAll(pesi.findByUtenteIdOrderByDataAsc(utenteId));
+        pesi.flush();
         push.deleteAll(push.findByUtenteId(utenteId));
         push.flush();
         utenti.delete(u);
