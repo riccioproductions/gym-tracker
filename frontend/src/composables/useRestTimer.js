@@ -160,6 +160,21 @@ export function chiediNotifiche() {
   try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission() } catch { /* ignora */ }
 }
 
+// Notifica di sistema locale. Usa lo stesso tag della push: se ne esiste già una recente (la push del server
+// arrivata quasi insieme) la sostituisce in silenzio, così non si sente due volte.
+async function notificaLocale() {
+  const titolo = 'Recupero terminato'
+  const opz = { body: 'Puoi iniziare la serie successiva.', tag: 'recupero' }
+  const reg = await (navigator.serviceWorker?.getRegistration() ?? Promise.resolve())
+  if (!reg) { new Notification(titolo, opz); return }
+  let recente = false
+  try {
+    const esistenti = await reg.getNotifications({ tag: 'recupero' })
+    recente = esistenti.some(n => Date.now() - (n.data?.ts || 0) < 30000)
+  } catch { /* si mostra normalmente */ }
+  await reg.showNotification(titolo, { ...opz, renotify: !recente, data: { ts: Date.now() }, icon: '/icon-192.png', badge: '/icon-192.png' })
+}
+
 function finito() {
   const finita = fine.value // orario reale di fine, anche se il tab era sospeso
   ferma()
@@ -168,11 +183,7 @@ function finito() {
   try {
     // Notifica di sistema sempre, anche con l'app in primo piano (oltre al popup)
     if (notificaAttiva.value && 'Notification' in window && Notification.permission === 'granted') {
-      const titolo = 'Recupero terminato'
-      const opz = { body: 'Puoi iniziare la serie successiva.', tag: 'recupero' }
-      ;(navigator.serviceWorker?.getRegistration() ?? Promise.resolve())
-        .then(r => (r ? r.showNotification(titolo, opz) : new Notification(titolo, opz)))
-        .catch(() => {})
+      notificaLocale().catch(() => {})
     }
   } catch { /* ignora */ }
 }

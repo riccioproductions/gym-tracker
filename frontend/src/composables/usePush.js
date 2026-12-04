@@ -77,10 +77,12 @@ export async function disattivaPush() {
   } catch { /* non bloccante */ }
 }
 
-/** Il server invierà la notifica tra `secondi` (sostituisce un eventuale invio già programmato). */
+// Ogni istanza dell'app (icona sulla Home, Safari, ecc.) ha la propria sottoscrizione: il server notifica
+// SOLO quella che ha avviato il recupero, così due istanze aperte non suonano entrambe.
+/** Il server invierà la notifica tra `secondi` (sostituisce un eventuale invio già programmato da questo dispositivo). */
 export function programmaRecupero(secondi) {
-  if (pushAttivo.value) api('/push/recupero', 'POST', { secondi }).catch(() => {})
+  if (pushAttivo.value) api('/push/recupero', 'POST', { secondi, endpoint: ls.get(K_ENDPOINT, null) }).catch(() => {})
 }
 export function annullaRecupero() {
-  if (pushAttivo.value) api('/push/recupero', 'DELETE').catch(() => {})
+  if (pushAttivo.value) api('/push/recupero', 'DELETE', { endpoint: ls.get(K_ENDPOINT, null) }).catch(() => {})
 }

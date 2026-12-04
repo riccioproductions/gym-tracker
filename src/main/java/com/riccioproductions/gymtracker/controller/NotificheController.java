@@ -12,7 +12,8 @@ public class NotificheController {
 
     public record Sottoscrizione(String endpoint, String p256dh, String auth) {}
     public record Dispositivo(String endpoint) {}
-    public record Recupero(int secondi) {}
+    // endpoint: il dispositivo che ha avviato il recupero (se manca, la notifica va a tutti i dispositivi dell'utente)
+    public record Recupero(int secondi, String endpoint) {}
 
     private final NotificheService service;
 
@@ -36,10 +37,10 @@ public class NotificheController {
         service.rimuovi(utente.getId(), d.endpoint());
     }
 
-    // Programma (o riprogramma) la notifica di fine recupero tra N secondi
+    // Programma (o riprogramma) la notifica di fine recupero tra N secondi, per il dispositivo indicato
     @PostMapping("/recupero")
     public void programma(@AuthenticationPrincipal Utente utente, @RequestBody Recupero r) {
-        service.programma(utente.getId(), r.secondi());
+        service.programma(utente.getId(), r.secondi(), r.endpoint());
     }
 
     // Diagnostica + push di prova tra 10 secondi
@@ -48,8 +49,10 @@ public class NotificheController {
         return service.prova(utente.getId());
     }
 
+    // Annulla la notifica programmata del dispositivo indicato (senza corpo: tutte quelle dell'utente)
     @DeleteMapping("/recupero")
-    public void annulla(@AuthenticationPrincipal Utente utente) {
-        service.annulla(utente.getId());
+    public void annulla(@AuthenticationPrincipal Utente utente, @RequestBody(required = false) Dispositivo d) {
+        if (d == null || d.endpoint() == null || d.endpoint().isBlank()) service.annulla(utente.getId());
+        else service.annulla(utente.getId(), d.endpoint());
     }
 }
