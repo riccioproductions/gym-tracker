@@ -24,7 +24,9 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 // Notifica di fine recupero anche a schermo spento (Web Push).
-// Il frontend dice "tra N secondi" e il server invia la push ai dispositivi dell'utente.
+// Il frontend dice "tra N secondi" e il server invia la push al dispositivo che ha avviato il recupero.
+// Ogni istanza dell'app (icona sulla Home, Safari, ecc.) ha una sottoscrizione propria: la programmazione è
+// per DISPOSITIVO, così due istanze aperte non ricevono la stessa notifica due volte.
 // Le programmazioni stanno in memoria: un riavvio del server le azzera (basta e avanza per recuperi di pochi minuti).
 // Senza chiavi VAPID configurate il servizio resta spento e l'app funziona come prima.
 @Service
@@ -36,13 +38,15 @@ public class NotificheService {
     private static final List<String> HOST_AMMESSI = List.of(
             "fcm.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com");
     private static final String PAYLOAD = "{\"titolo\":\"Recupero terminato\",\"corpo\":\"Puoi iniziare la serie successiva.\"}";
+    private static final String TUTTI = "*"; // chiave per le programmazioni senza dispositivo indicato
 
     private final PushSottoscrizioneRepository repository;
     private final UtenteRepository utenti;
     private final PushService push; // null se le chiavi non sono configurate
     private final String chiavePubblica;
     private final ScheduledExecutorService pool = Executors.newScheduledThreadPool(2);
-    private final Map<Long, ScheduledFuture<?>> programmati = new ConcurrentHashMap<>();
+    // chiave = "utenteId|endpoint" (o "utenteId|*")
+    private final Map<String, ScheduledFuture<?>> programmati = new ConcurrentHashMap<>();
 
     public NotificheService(PushSottoscrizioneRepository repository, UtenteRepository utenti,
                             @Value("${gymtracker.push.chiave-pubblica:}") String pubblica,
@@ -90,24 +94,48 @@ public class NotificheService {
         repository.deleteByEndpointAndUtenteId(endpoint, utenteId);
     }
 
-    /** Invia la notifica tra `secondi`; sostituisce un invio già programmato per lo stesso utente. */
-    public void programma(Long utenteId, int secondi) {
+    /** Invia la notifica tra `secondi` al dispositivo `endpoint` (o a tutti i dispositivi dell'utente se null);
+     *  sostituisce un invio già programmato per lo stesso dispositivo. */
+    public void programma(Long utenteId, int secondi, String endpoint) {
         if (push == null) return;
-        annulla(utenteId);
+        annulla(utenteId, endpoint);
         int s = Math.max(1, Math.min(secondi, 1800));
-        programmati.put(utenteId, pool.schedule(() -> {
-            programmati.remove(utenteId);
-            invia(utenteId);
+        String chiave = chiave(utenteId, endpoint);
+        programmati.put(chiave, pool.schedule(() -> {
+            programmati.remove(chiave);
+            invia(utenteId, endpoint);
         }, s, TimeUnit.SECONDS));
     }
 
-    public void annulla(Long utenteId) {
-        ScheduledFuture<?> f = programmati.remove(utenteId);
+    /** Annulla l'invio programmato per quel dispositivo. */
+    public void annulla(Long utenteId, String endpoint) {
+        ScheduledFuture<?> f = programmati.remove(chiave(utenteId, endpoint));
         if (f != null) f.cancel(false);
     }
 
-    private void invia(Long utenteId) {
-        for (PushSottoscrizione s : repository.findByUtenteId(utenteId)) {
+    /** Annulla tutti gli invii programmati dell'utente (es. eliminazione account). */
+    public void annulla(Long utenteId) {
+        String prefisso = utenteId + "|";
+        programmati.keySet().removeIf(k -> {
+            if (!k.startsWith(prefisso)) return false;
+            ScheduledFuture<?> f = programmati.get(k);
+            if (f != null) f.cancel(false);
+            return true;
+        });
+    }
+
+    private static String chiave(Long utenteId, String endpoint) {
+        return utenteId + "|" + (endpoint == null || endpoint.isBlank() ? TUTTI : endpoint);
+    }
+
+    private void invia(Long utenteId, String endpoint) {
+        List<PushSottoscrizione> tutte = repository.findByUtenteId(utenteId);
+        List<PushSottoscrizione> destinatari = tutte;
+        if (endpoint != null && !endpoint.isBlank()) {
+            List<PushSottoscrizione> mirate = tutte.stream().filter(s -> endpoint.equals(s.getEndpoint())).toList();
+            if (!mirate.isEmpty()) destinatari = mirate; // se il dispositivo non risulta registrato, si ripiega su tutti
+        }
+        for (PushSottoscrizione s : destinatari) {
             try {
                 HttpResponse r = push.send(new Notification(s.getEndpoint(), s.getP256dh(), s.getAuth(), PAYLOAD));
                 int stato = r.getStatusLine().getStatusCode();
@@ -124,7 +152,7 @@ public class NotificheService {
     public Map<String, Object> prova(Long utenteId) {
         int dispositivi = repository.findByUtenteId(utenteId).size();
         boolean configurato = push != null;
-        if (configurato && dispositivi > 0) programma(utenteId, 10);
+        if (configurato && dispositivi > 0) programma(utenteId, 10, null);
         return Map.<String, Object>of("configurato", configurato, "dispositivi", dispositivi);
     }
 
