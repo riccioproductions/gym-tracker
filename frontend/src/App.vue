@@ -27,7 +27,7 @@ const voci = [
     </nav>
 
     <main class="contenuto">
-      <div class="marchio"><span>GYM⚡️TRACKER</span><small>RICCIO PRODUCTIONS</small></div>
+      <div v-if="!senzaNav" class="marchio"><span>GYM⚡️TRACKER</span><small>RICCIO PRODUCTIONS</small></div>
       <RouterView v-slot="{ Component }">
         <KeepAlive><component :is="Component" /></KeepAlive>
       </RouterView>
