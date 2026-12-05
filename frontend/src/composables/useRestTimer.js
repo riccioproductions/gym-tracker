@@ -177,9 +177,14 @@ async function notificaLocale() {
 
 function finito() {
   const finita = fine.value // orario reale di fine, anche se il tab era sospeso
+  const scadutoInBackground = Date.now() - finita > 5000 // l'app era sospesa: scopre la scadenza solo alla riapertura
   ferma()
   impostaScaduto(finita)
+  // Se la push del server ha già avvisato all'ora giusta, alla riapertura non si avvisa una seconda volta
+  // (il ritardo continua comunque a correre nella barra in basso).
+  if (scadutoInBackground && pushAttivo.value && notificaAttiva.value) return
   appenaFinito.value = true
+  if (scadutoInBackground) return // niente notifica locale: l'utente sta già guardando l'app
   try {
     // Notifica di sistema sempre, anche con l'app in primo piano (oltre al popup)
     if (notificaAttiva.value && 'Notification' in window && Notification.permission === 'granted') {
@@ -194,5 +199,10 @@ watch(now, n => { if (fine.value !== null && n >= fine.value) finito() })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return
   sbloccaAudio()
+  // Riaperta l'app, la notifica di recupero già mostrata non serve più: si toglie dal centro notifiche
+  navigator.serviceWorker?.getRegistration()
+    .then(r => r?.getNotifications({ tag: 'recupero' }))
+    .then(lista => lista?.forEach(n => n.close()))
+    .catch(() => {})
   if (appenaFinito.value && allarmeAttivo.value) setTimeout(suona, 200)
 })
