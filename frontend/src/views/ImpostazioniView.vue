@@ -200,7 +200,7 @@ async function procediPw() {
     <div class="card">
       <h3>Effetto vetro</h3>
       <label class="interruttore campo"><input type="checkbox" v-model="vetro"><span>Effetto vetro (Liquid Glass)</span></label>
-      <p class="dim spiegazione">Disattivalo se l'app è lenta o a scatti sul telefono: pannelli pieni, niente sfocature. Vale su tutti i tuoi dispositivi.</p>
+      <p class="dim spiegazione">Disattivalo se l'app è lenta o a scatti sul telefono.</p>
     </div>
 
     <!-- ===== ACCOUNT E DATI ===== -->
