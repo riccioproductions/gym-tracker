@@ -1,6 +1,6 @@
 <script setup>
 import { ref, reactive, computed, onActivated } from 'vue'
-import { passoKg, accento, PASSI_PESO, ACCENTI, storicoSoloMinimo, usaRange, incrementoKg, PASSI_INCREMENTO, applicaSuggerimenti, durataObiettivo } from '../composables/useSettings'
+import { passoKg, accento, PASSI_PESO, ACCENTI, storicoSoloMinimo, usaRange, incrementoKg, PASSI_INCREMENTO, applicaSuggerimenti, durataObiettivo, vetro } from '../composables/useSettings'
 import { provaSuono, allarmeAttivo, notificaAttiva, chiediNotifiche, durata, imposta, durataUnilaterale, impostaUnilaterale, PASSO } from '../composables/useRestTimer'
 import { nomeUtente, esci } from '../composables/useAuth'
 import { mmss, ls } from '../utils'
@@ -195,6 +195,12 @@ async function procediPw() {
         <button v-for="(a, chiave) in ACCENTI" :key="chiave" class="swatch" :aria-pressed="accento === chiave"
                 :aria-label="a.nome" :title="a.nome" :style="{ background: a.c }" @click="accento = chiave"></button>
       </div>
+    </div>
+
+    <div class="card">
+      <h3>Effetto vetro</h3>
+      <label class="interruttore campo"><input type="checkbox" v-model="vetro"><span>Effetto vetro (Liquid Glass)</span></label>
+      <p class="dim spiegazione">Disattivalo se l'app è lenta o a scatti sul telefono: pannelli pieni, niente sfocature. Vale su tutti i tuoi dispositivi.</p>
     </div>
 
     <!-- ===== ACCOUNT E DATI ===== -->

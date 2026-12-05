@@ -27,6 +27,7 @@ public class ImpostazioniService {
             Map.entry("applicaSuggerimenti", Tipo.BOOL),
             Map.entry("recuperoAuto", Tipo.BOOL),
             Map.entry("allarmeApp", Tipo.BOOL),
+            Map.entry("vetro", Tipo.BOOL),
             Map.entry("accento", Tipo.ACCENTO));
 
     private static final Set<String> ACCENTI = Set.of("blu", "verde", "arancione", "viola", "rosso", "bianco");

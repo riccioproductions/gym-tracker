@@ -23,6 +23,14 @@ watch(accento, v => {
   document.documentElement.style.setProperty('--accent-ink', a.ink)
 }, { immediate: true })
 
+// Effetto vetro (Liquid Glass): da spegnere sugli smartphone poco potenti.
+// Come il colore, sta sull'account (vedi useSync.js): vale su ogni dispositivo.
+export const vetro = ref(ls.get('gt_vetro', true))
+watch(vetro, v => {
+  ls.set('gt_vetro', v)
+  document.documentElement.classList.toggle('senza-vetro', !v)
+}, { immediate: true })
+
 export const storicoSoloMinimo = ref(ls.get('gt_storico_min', true))
 watch(storicoSoloMinimo, v => ls.set('gt_storico_min', v))
 

@@ -1,7 +1,7 @@
 import { watch, nextTick } from 'vue'
 import { api } from '../api'
 import { token } from './useAuth'
-import { passoKg, accento, storicoSoloMinimo, usaRange, incrementoKg, applicaSuggerimenti, durataObiettivo, ACCENTI } from './useSettings'
+import { passoKg, accento, vetro, storicoSoloMinimo, usaRange, incrementoKg, applicaSuggerimenti, durataObiettivo, ACCENTI } from './useSettings'
 import { durata, durataUnilaterale, autoAvvio, allarmeAttivo } from './useRestTimer'
 
 // Impostazioni salvate sull'account: valgono su ogni dispositivo. Restano fuori quelle legate al dispositivo
@@ -9,6 +9,7 @@ import { durata, durataUnilaterale, autoAvvio, allarmeAttivo } from './useRestTi
 const CAMPI = {
   passoKg,
   accento,
+  vetro,
   storicoSoloMinimo,
   usaRange,
   incrementoKg,

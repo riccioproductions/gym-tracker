@@ -52,8 +52,9 @@ async function invia() {
 
 <template>
   <section>
-    <header class="titolo-pagina">
-      <h1>{{ modo === 'accedi' ? 'Accedi' : modo === 'registrati' ? 'Crea account' : 'Password dimenticata' }}</h1>
+    <header class="login-marchio">
+      <small>Riccio Productions</small>
+      <h1>GymTracker</h1>
     </header>
 
     <div class="card">
@@ -62,10 +63,13 @@ async function invia() {
         <button type="button" :aria-pressed="modo === 'registrati'" @click="vai('registrati')">Registrati</button>
       </div>
 
-      <p v-if="modo === 'recupera'" class="dim spiegazione">
-        {{ passo === 1 ? "Inserisci l'email del tuo account: ti inviamo un codice per scegliere una nuova password."
-                       : 'Inserisci il codice ricevuto per email e scegli la nuova password.' }}
-      </p>
+      <template v-else>
+        <h2 class="login-titolo">Password dimenticata</h2>
+        <p class="dim spiegazione">
+          {{ passo === 1 ? "Inserisci l'email del tuo account: ti inviamo un codice per scegliere una nuova password."
+                         : 'Inserisci il codice ricevuto per email e scegli la nuova password.' }}
+        </p>
+      </template>
 
       <form @submit.prevent="invia">
         <label v-if="modo !== 'recupera'" class="campo">
@@ -94,8 +98,8 @@ async function invia() {
         </button>
       </form>
 
-      <button v-if="modo === 'accedi'" type="button" class="btn btn-ghost btn-blocco" style="margin-top: 10px" @click="vai('recupera')">Password dimenticata?</button>
-      <button v-if="modo === 'recupera'" type="button" class="btn btn-ghost btn-blocco" style="margin-top: 10px" @click="vai('accedi')">Torna all'accesso</button>
+      <button v-if="modo === 'accedi'" type="button" class="link-testo" @click="vai('recupera')">Password dimenticata?</button>
+      <button v-if="modo === 'recupera'" type="button" class="link-testo" @click="vai('accedi')">Torna all'accesso</button>
     </div>
   </section>
 </template>
