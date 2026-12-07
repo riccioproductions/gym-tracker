@@ -5,6 +5,7 @@ import com.riccioproductions.gymtracker.repository.PushSottoscrizioneRepository;
 import com.riccioproductions.gymtracker.repository.UtenteRepository;
 import nl.martijndwars.webpush.Notification;
 import nl.martijndwars.webpush.PushService;
+import nl.martijndwars.webpush.Urgency;
 import org.apache.http.HttpResponse;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.slf4j.Logger;
@@ -137,7 +138,7 @@ public class NotificheService {
         }
         for (PushSottoscrizione s : destinatari) {
             try {
-                HttpResponse r = push.send(new Notification(s.getEndpoint(), s.getP256dh(), s.getAuth(), PAYLOAD));
+                HttpResponse r = push.send(new Notification(s.getEndpoint(), s.getP256dh(), s.getAuth(), PAYLOAD, Urgency.HIGH));
                 int stato = r.getStatusLine().getStatusCode();
                 LOG.info("Push inviata (utente {}): risposta del servizio {}", utenteId, stato);
                 if (stato == 404 || stato == 410) repository.delete(s); // dispositivo non più valido
