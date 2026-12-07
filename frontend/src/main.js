@@ -5,11 +5,11 @@ import { sbloccaAudio } from './composables/useRestTimer'
 import { token } from './composables/useAuth'
 import { assicuraPush } from './composables/usePush'
 import { sincronizzaImpostazioni } from './composables/useSync'
-import './composables/useSettings' // applica subito il colore scelto
+import './composables/useSettings'
 import './style.css'
 
 const router = createRouter({
-  history: createWebHashHistory(), // niente 404 al refresh quando servito da Spring
+  history: createWebHashHistory(),
   routes: [
     { path: '/', redirect: '/allenamento' },
     { path: '/login', component: () => import('./views/LoginView.vue') },
@@ -22,21 +22,34 @@ const router = createRouter({
   ]
 })
 
-// Senza token si può vedere solo il login; con il token il login non serve
 router.beforeEach(to => {
   if (!token.value && to.path !== '/login') return '/login'
   if (token.value && to.path === '/login') return '/allenamento'
 })
 
-// iOS/Chrome sbloccano l'audio solo dopo un gesto dell'utente
 document.addEventListener('pointerdown', sbloccaAudio, { passive: true })
+
+const SOGLIA_RIAPERTURA_MS = 15000
+let nascostaDa = null
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    nascostaDa = Date.now()
+    return
+  }
+  const assente = nascostaDa ? Date.now() - nascostaDa : 0
+  nascostaDa = null
+  if (token.value && assente > SOGLIA_RIAPERTURA_MS) location.reload()
+})
+
+window.addEventListener('pageshow', e => {
+  if (e.persisted && token.value) location.reload()
+})
 
 createApp(App).use(router).mount('#app')
 
-// Le impostazioni stanno sull'account: all'avvio si allineano con il server
 if (token.value) sincronizzaImpostazioni()
 
-// Service worker per le notifiche push; se il permesso c'è già, riallinea la sottoscrizione col server
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js')
