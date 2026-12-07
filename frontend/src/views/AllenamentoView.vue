@@ -2,7 +2,7 @@
 import { ref, reactive, computed, watch, nextTick, onActivated } from 'vue'
 import { api } from '../api'
 import { now } from '../composables/useNow'
-import { ferma, avvia as avviaRecupero, autoAvvio, ripristina, notificaAttiva, durataUnilaterale, azzeraRitardo, durata as recuperoPredefinito } from '../composables/useRestTimer'
+import { ferma, avvia as avviaRecupero, autoAvvio, ripristina, notificaAttiva, durataUnilaterale, durata as recuperoPredefinito } from '../composables/useRestTimer'
 import { attivaPush, assicuraPush, pushAttivo } from '../composables/usePush'
 import { toast, errore, conferma } from '../composables/useUi'
 import { ls, hhmmss, dataIt } from '../utils'
@@ -18,31 +18,27 @@ const schede = ref([])
 const giorni = ref([])
 const schedaId = ref(ls.get('gt_scheda', ''))
 const giornoId = ref('')
-const esercizi = ref([])          // EsercizioGiorno del giorno in corso
-const serie = ref([])             // serie già registrate
-const bozze = reactive({})        // valori in digitazione, per "esercizioGiorno_numeroSerie"
-const extra = reactive({})        // serie aggiuntive di questo allenamento: { [esercizioGiornoId]: n }
-const ultimo = ref(null)          // ultimo allenamento eseguito (mostrato prima di iniziarne uno)
+const esercizi = ref([])
+const serie = ref([])
+const bozze = reactive({})
+const extra = reactive({})
+const ultimo = ref(null)
 const consigli = ref([])
 const consigliPer = ref(null)
 const SIMBOLI = { su: '▲', giu: '▼' }
 let ripristinatoPer = null
 
-// Si incrementa a ogni modifica locale delle serie (registra/annulla): un caricamento partito prima
-// porta dati vecchi e non deve sovrascrivere quelli appena aggiornati.
 let versioneSerie = 0
 
-const lati = eg => (eg.unilaterale ? ['SX', 'DX'] : [null])   // un esercizio unilaterale ha una sottoserie per lato
+const lati = eg => (eg.unilaterale ? ['SX', 'DX'] : [null])
 const chiave = (egId, n, lato) => `${egId}_${n}${lato ? '_' + lato : ''}`
-const ultima = ref({})   // sessione precedente dello stesso giorno: { [esercizioGiornoId]: ['8×20', ...] }
+const ultima = ref({})
 
-// Numero di serie di un esercizio: quelle in scheda + le aggiuntive (mai meno di quelle già registrate)
 const totaleSerie = eg => {
   const fatte = serie.value.filter(s => s.esercizioGiorno.id === eg.id).map(s => s.numeroSerie)
   return Math.max((eg.serie || 1) + (extra[eg.id] || 0), ...fatte)
 }
 const eCompleto = eg => serie.value.filter(s => s.esercizioGiorno.id === eg.id).length >= totaleSerie(eg) * lati(eg).length
-// L'ultima serie aggiuntiva si può togliere solo se non è ancora stata registrata
 const rimovibile = eg => (extra[eg.id] || 0) > 0
   && !serie.value.some(s => s.esercizioGiorno.id === eg.id && s.numeroSerie === totaleSerie(eg))
 
@@ -56,8 +52,8 @@ const trascorso = computed(() => allenamento.value
   ? Math.max(0, Math.floor((now.value - new Date(allenamento.value.dataInizio)) / 1000)) : 0)
 const serieTotali = computed(() => esercizi.value.reduce((t, eg) => t + totaleSerie(eg) * lati(eg).length, 0))
 const percentuale = computed(() => serieTotali.value ? Math.min(100, (serie.value.length / serieTotali.value) * 100) : 0)
-// ---- Fine prevista: proietta quando finirai, al ritmo che stai tenendo ----
-const ESECUZIONE_STIMATA = 45 // secondi per eseguire una serie, usati finché non ci sono almeno 3 serie fatte
+
+const ESECUZIONE_STIMATA = 45
 const proiezione = computed(() => {
   const obiettivo = durataObiettivo.value
   if (!obiettivo || !allenamento.value) return null
@@ -66,9 +62,7 @@ const proiezione = computed(() => {
   if (mancanti <= 0) return null
   const inizio = new Date(allenamento.value.dataInizio).getTime()
   const ultimoTs = serie.value.reduce((m, s) => Math.max(m, new Date(s.timestampCompletamento).getTime() || inizio), inizio)
-  // ritmo = millisecondi per serie (recupero + esecuzione)
   const ritmo = fatte >= 3 ? (ultimoTs - inizio) / fatte : (recuperoPredefinito.value + ESECUZIONE_STIMATA) * 1000
-  // se stai fermo oltre un ritmo, la proiezione scorre con te
   const base = Math.max(ultimoTs, now.value - ritmo)
   const fine = base + mancanti * ritmo
   const scarto = Math.round((fine - (inizio + obiettivo * 60000)) / 60000)
@@ -79,7 +73,6 @@ const proiezione = computed(() => {
   }
 })
 
-// ---- serie aggiuntive: le tiene il server, qui si specchia solo lo stato ----
 function impostaExtra(mappa) {
   Object.keys(extra).forEach(k => delete extra[k])
   Object.assign(extra, mappa || {})
@@ -90,7 +83,7 @@ function creaBozze(e) {
     for (const lato of lati(e)) {
       const k = chiave(e.id, n, lato)
       if (bozze[k]) continue
-      const prec = bozze[chiave(e.id, n - 1, lato)] // la nuova serie parte dai valori della precedente
+      const prec = bozze[chiave(e.id, n - 1, lato)]
       bozze[k] = { rip: prec ? prec.rip : (e.ripetizioniTarget ?? null), car: prec ? prec.car : (e.carico ?? null), toccato: false }
     }
   }
@@ -104,14 +97,13 @@ async function aggiungiSerie(eg) {
   } catch (e) { errore(e) } finally { occupato.value = false }
 }
 async function togliSerie(eg) {
-  const n = totaleSerie(eg) // numero della serie che sparisce
+  const n = totaleSerie(eg)
   try {
     impostaExtra(await api(`/allenamenti/${allenamento.value.id}/serie-extra/${eg.id}`, 'DELETE'))
     for (const lato of lati(eg)) delete bozze[chiave(eg.id, n, lato)]
   } catch (e) { errore(e) }
 }
 
-// ---- caricamento ----
 async function carica() {
   try {
     const inCorso = await api('/allenamenti/in-corso')
@@ -119,8 +111,8 @@ async function carica() {
       allenamento.value = inCorso
       impostaExtra(inCorso.serieExtra)
       await caricaEsercizi()
-      caricaUltima() // senza await: non blocca la schermata
-      if (ripristinatoPer !== inCorso.id) { ripristina(serie.value, esercizi.value.every(eCompleto)); ripristinatoPer = inCorso.id }
+      caricaUltima()
+      if (ripristinatoPer !== inCorso.id) { ripristina(serie.value); ripristinatoPer = inCorso.id }
       assicuraPush()
     } else {
       allenamento.value = null
@@ -139,7 +131,6 @@ async function caricaGiorni() {
   try { giorni.value = schedaId.value ? await api(`/schede/${schedaId.value}/giorni`) : [] } catch (e) { errore(e) }
 }
 
-// Ultimo allenamento eseguito: solo il giorno (es. "Pull B") e la data. Non bloccante.
 async function caricaUltimo() {
   try { ultimo.value = (await api('/allenamenti/recenti?limite=1'))[0] ?? null } catch { ultimo.value = null }
 }
@@ -151,12 +142,10 @@ async function caricaEsercizi() {
     api(`/allenamenti/${allenamento.value.id}/serie`)
   ])
   esercizi.value = eg
-  // Se nel frattempo hai registrato o annullato una serie, l'elenco letto è più vecchio di quello locale: non lo si applica
   if (versione === versioneSerie) serie.value = se
   eg.forEach(creaBozze)
 }
 
-// "Ultima volta": serie dell'ultimo allenamento completato dello stesso giorno (per gli unilaterali, il lato più debole)
 async function caricaUltima() {
   ultima.value = {}
   try {
@@ -166,7 +155,6 @@ async function caricaUltima() {
   } catch { /* non bloccante */ }
 }
 
-// Finito un esercizio, scorre al prossimo da fare (o al pulsante Termina se è tutto completo)
 async function vaiAlProssimo(eg) {
   if (!eCompleto(eg)) return
   const i = esercizi.value.findIndex(e => e.id === eg.id)
@@ -176,7 +164,6 @@ async function vaiAlProssimo(eg) {
   el?.scrollIntoView({ behavior: 'smooth', block: prossimo ? 'start' : 'center' })
 }
 
-// Rilegge le serie dal server (dopo un errore di rete o al ritorno in primo piano): il server è la fonte di verità
 async function risincronizzaSerie() {
   if (!allenamento.value) return
   const versione = versioneSerie
@@ -186,11 +173,9 @@ async function risincronizzaSerie() {
   } catch { /* resta lo stato attuale */ }
 }
 
-// ---- azioni ----
 async function avvia() {
   if (!giornoId.value) return toast('Seleziona prima una scheda e un giorno.', 'errore')
   occupato.value = true
-  // Dentro il tocco su "Avvia": è il momento giusto per chiedere il permesso notifiche (solo se non ancora attive)
   if (notificaAttiva.value && !pushAttivo.value) attivaPush()
   try {
     allenamento.value = await api(`/allenamenti/avvia/${giornoId.value}`, 'POST')
@@ -203,7 +188,6 @@ async function avvia() {
   } catch (e) { errore(e) } finally { occupato.value = false }
 }
 
-// Invio della serie con un secondo tentativo automatico se la rete non risponde (il server accetta lo stesso invio due volte)
 async function inviaSerie(corpo) {
   for (let tentativo = 1; ; tentativo++) {
     try { return await api(`/allenamenti/${allenamento.value.id}/serie`, 'POST', corpo, 6000) }
@@ -213,7 +197,7 @@ async function inviaSerie(corpo) {
 
 async function spunta(eg, n, lato = null) {
   const b = bozze[chiave(eg.id, n, lato)]
-  if (!b) return // bozza non ancora pronta: nessun errore in console, il tocco si può ripetere
+  if (!b) return
   if (b.rip === null || b.rip === '') return toast('Inserisci le ripetizioni effettuate.', 'errore')
   versioneSerie++
   occupato.value = true
@@ -222,25 +206,21 @@ async function spunta(eg, n, lato = null) {
       esercizioGiornoId: eg.id, numeroSerie: n, ripetizioniEffettuate: b.rip, caricoEffettivo: b.car, lato
     })
     versioneSerie++
-    // Se la serie c'è già (ad esempio un caricamento arrivato prima) non va duplicata
     if (!serie.value.some(s => s.id === nuova.id)) serie.value.push(nuova)
-    azzeraRitardo() // serie registrata: il ritardo si ferma (se parte un nuovo recupero, riparte il timer)
-    // le serie successive non ancora toccate ereditano i valori appena confermati
     for (let k = n + 1; k <= totaleSerie(eg); k++) {
       const nb = bozze[chiave(eg.id, k, lato)]
       if (nb && !nb.toccato) { nb.rip = b.rip; nb.car = b.car }
     }
-    if (lato === 'SX') { // il peso dell'altro lato di questa serie parte da quello appena confermato
+    if (lato === 'SX') {
       const dx = bozze[chiave(eg.id, n, 'DX')]
       if (dx && !dx.toccato) dx.car = b.car
     }
-    if (esercizi.value.every(eCompleto)) ferma() // allenamento completo: niente recupero inutile
+    if (esercizi.value.every(eCompleto)) ferma()
     else if (autoAvvio.value) avviaRecupero(eg.unilaterale ? durataUnilaterale.value : undefined)
     vaiAlProssimo(eg)
   } catch (e) {
     errore(e)
-    // La risposta può essersi persa anche se il server ha salvato: si rilegge lo stato vero
-    risincronizzaSerie() // senza await: i pulsanti si sbloccano subito
+    risincronizzaSerie()
   } finally { occupato.value = false }
 }
 
@@ -253,11 +233,11 @@ async function annulla(s) {
     const eraUltima = serie.value.every(x => new Date(x.timestampCompletamento) <= new Date(s.timestampCompletamento))
     serie.value = serie.value.filter(x => x.id !== s.id)
     const b = bozze[chiave(s.esercizioGiorno.id, s.numeroSerie, s.lato || null)]
-    if (b) { b.rip = s.ripetizioniEffettuate; b.car = s.caricoEffettivo; b.toccato = true } // si riparte dai valori da correggere
+    if (b) { b.rip = s.ripetizioniEffettuate; b.car = s.caricoEffettivo; b.toccato = true }
     if (eraUltima) ferma()
   } catch (e) {
     errore(e)
-    risincronizzaSerie() // senza await: i pulsanti si sbloccano subito
+    risincronizzaSerie()
   } finally { occupato.value = false }
 }
 
@@ -301,7 +281,6 @@ async function applicaConsigli() {
 
 onActivated(carica)
 
-// Al ritorno in primo piano (telefono sbloccato, cambio app) si rilegge lo stato delle serie dal server
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && allenamento.value && !occupato.value) risincronizzaSerie()
 })
@@ -311,7 +290,6 @@ document.addEventListener('visibilitychange', () => {
   <section>
     <p v-if="caricamento" class="vuoto">Caricamento…</p>
 
-    <!-- Selezione scheda e giorno -->
     <template v-else-if="!allenamento">
       <header class="titolo-pagina"><h1>Allenamento</h1></header>
       <p v-if="ultimo" class="dim spiegazione">
@@ -336,7 +314,6 @@ document.addEventListener('visibilitychange', () => {
       </div>
     </template>
 
-    <!-- Allenamento in corso -->
     <template v-else>
       <header class="titolo-pagina">
         <h1>{{ allenamento.giorno.nome }}</h1>
