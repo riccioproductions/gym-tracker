@@ -25,6 +25,12 @@ import java.util.List;
 @EnableWebSecurity
 public class SecurityConfig {
 
+    private static final String[] RISORSE_PUBBLICHE = {
+        "/", "/index.html", "/manifest.webmanifest", "/sw.js",
+        "/favicon.ico", "/icon.svg", "/icon-*.png", "/apple-touch-icon.png", "/badge-96.png", "/og-image.png",
+        "/assets/**"
+    };
+
     @Bean
     SecurityFilterChain filtri(HttpSecurity http, JwtService jwtService, UtenteRepository utenti) throws Exception {
         http
@@ -35,6 +41,8 @@ public class SecurityConfig {
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.OPTIONS, "/api/**").permitAll()
+                .requestMatchers(HttpMethod.GET, RISORSE_PUBBLICHE).permitAll()
+                .requestMatchers(HttpMethod.HEAD, RISORSE_PUBBLICHE).permitAll()
                 .requestMatchers("/api/auth/accedi", "/api/auth/registrati", "/api/auth/recupera/richiedi", "/api/auth/recupera/conferma").permitAll()
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().permitAll())                     

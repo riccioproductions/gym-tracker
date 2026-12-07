@@ -6,6 +6,7 @@ spring.jpa.hibernate.ddl-auto=update
 spring.jpa.show-sql=true
 gymtracker.jwt.segreto=${GYM_JWT_SEGRETO:}
 gymtracker.codice-invito=${GYM_CODICE_INVITO:}
+gymtracker.url-pubblico=${GYM_URL_PUBBLICO:}
 
 gymtracker.push.chiave-pubblica=${GYM_PUSH_PUBBLICA:}
 gymtracker.push.chiave-privata=${GYM_PUSH_PRIVATA:}

@@ -20,7 +20,7 @@ self.addEventListener('push', event => {
       renotify: !recente,
       data: { ts: Date.now() },
       icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      badge: '/badge-96.png',
       vibrate: [400, 150, 400, 150, 700]
     })
   })())
