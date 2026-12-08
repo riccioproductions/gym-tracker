@@ -1,9 +1,6 @@
-/* GymTracker 3 — "Liquid Glass": sfondo scuro con aloni di colore, pannelli di vetro traslucido,
-   barra di navigazione flottante. Un solo colore d'accento (--accent, scelto in Impostazioni),
-   rosso riservato a eliminazioni e cali. Nessuna modifica ai componenti: cambia solo questo file. */
 :root {
   --rubber: #0b0d12;
-  --iron: #1b1f26;                       /* riempimento pieno (usato dai grafici) */
+  --iron: #1b1f26;
   --steel: rgba(255, 255, 255, .10);
   --steel-hi: rgba(255, 255, 255, .18);
   --line: rgba(255, 255, 255, .16);
@@ -26,10 +23,8 @@
   --glass-shine: inset 0 1px 0 rgba(255, 255, 255, .38);
   --glass-shadow: 0 12px 32px rgba(0, 0, 0, .35);
   --blur: blur(22px) saturate(1.7);
-  --alone: 1;                            /* forza degli aloni dello sfondo: 1 = come nel mock-up, .7 = più discreti, 0 = nessuno */
+  --alone: 1;
   --field: rgba(0, 0, 0, .28);
-  /* Colori "vicini" all'accento per gli aloni: stessa famiglia, tinta spostata di ±28°.
-     Senza supporto ai colori relativi (browser vecchi) restano uguali all'accento. */
   --accent-2: var(--accent);
   --accent-3: var(--accent);
 }
@@ -42,8 +37,7 @@
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-/* Lo sfondo pieno sta SOLO su <html>: se lo avesse anche <body>, coprirebbe gli aloni di colore (body::before) */
-html { background: var(--rubber); }
+html { background: var(--rubber); min-height: 100%; }
 html, body {
   margin: 0;
   color: var(--chalk);
@@ -52,13 +46,14 @@ html, body {
   touch-action: manipulation;
   overflow-x: hidden;
 }
-/* Aloni dietro al vetro: tutti nella tinta dell'accento (uno più chiaro, uno più scuro) */
 body::before {
-  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  content: ''; position: fixed; z-index: -1; pointer-events: none;
+  top: 0; left: 0; right: 0;
+  bottom: calc(-1 * env(safe-area-inset-bottom, 0px) - 160px);
   background:
     radial-gradient(70vmax 70vmax at -12% -10%, color-mix(in srgb, var(--accent) calc(62% * var(--alone)), transparent), transparent 64%),
     radial-gradient(62vmax 62vmax at 115% 46%, color-mix(in srgb, color-mix(in srgb, var(--accent) 78%, #fff) calc(46% * var(--alone)), transparent), transparent 64%),
-    radial-gradient(58vmax 58vmax at -10% 108%, color-mix(in srgb, color-mix(in srgb, var(--accent) 80%, #000) calc(50% * var(--alone)), transparent), transparent 64%);
+    radial-gradient(58vmax 58vmax at -10% calc(100% - 160px), color-mix(in srgb, color-mix(in srgb, var(--accent) 80%, #000) calc(50% * var(--alone)), transparent), transparent 64%);
 }
 #app { min-height: 100dvh; }
 h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; letter-spacing: .01em; }
@@ -72,7 +67,6 @@ a { color: var(--accent-text); }
 .vuoto { color: var(--chalk-dim); text-align: center; padding: 20px 14px; }
 :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 
-/* ---------- Layout ---------- */
 .contenuto {
   max-width: 720px; margin: 0 auto;
   padding: calc(env(safe-area-inset-top) + 12px) 16px calc(var(--nav-h) + env(safe-area-inset-bottom) + 28px);
@@ -83,7 +77,6 @@ a { color: var(--accent-text); }
 .titolo-pagina { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .sezione { margin: 18px 4px 10px; color: var(--chalk-dim); font-size: 1.15rem; }
 
-/* Barra di navigazione: pillola di vetro flottante, la voce attiva è una "lente" */
 .nav {
   position: fixed; left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 10px); z-index: 30;
   display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 6px;
@@ -111,7 +104,6 @@ a { color: var(--accent-text); }
   .contenuto { padding-bottom: 40px; padding-top: 24px; }
 }
 
-/* ---------- Componenti base ---------- */
 .card {
   background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
   border: 1px solid var(--glass-edge); border-radius: 24px; padding: 14px; margin-bottom: 12px;
@@ -136,7 +128,7 @@ a { color: var(--accent-text); }
 .btn-pericolo-pieno { background: var(--red); color: #fff; border-color: transparent; box-shadow: 0 6px 20px rgba(239, 75, 63, .4); }
 
 input, select, textarea {
-  width: 100%; min-height: 46px; padding: 0 14px; font: inherit; font-size: 16px; /* 16px = niente zoom automatico su iOS */
+  width: 100%; min-height: 46px; padding: 0 14px; font: inherit; font-size: 16px;
   color: var(--chalk); background: var(--field); border: 1px solid rgba(255, 255, 255, .14); border-radius: 16px;
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, .3);
 }
@@ -152,7 +144,6 @@ input::placeholder { color: var(--chalk-faint); }
 .campo { display: block; margin-bottom: 12px; }
 .campo > span { display: block; margin: 0 0 6px 4px; color: var(--chalk-dim); font-size: .9rem; }
 
-/* Interruttore stile iOS (le spunte della pagina Impostazioni) */
 input[type=checkbox] {
   appearance: none; -webkit-appearance: none; flex: none; position: relative; cursor: pointer;
   width: 52px; height: 32px; min-height: 0; padding: 0; border-radius: 999px;
@@ -196,7 +187,6 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .card.righe { padding: 0 16px; }
 .scheda-testa { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 
-/* ---------- Modale / bottom sheet ---------- */
 .sipario { position: fixed; inset: 0; z-index: 50; background: rgba(5, 7, 10, .55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); display: flex; align-items: flex-end; justify-content: center; }
 .sipario-alto { z-index: 60; }
 .foglio {
@@ -217,7 +207,6 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .tre-colonne { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
 @media (max-width: 480px) { .tre-colonne { grid-template-columns: 1fr; } }
 
-/* ---------- Toast ---------- */
 .toasts { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 12px; right: 12px; z-index: 80; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .toast {
   max-width: 520px; padding: 12px 18px; border-radius: 20px; background: var(--glass-strong);
@@ -226,7 +215,6 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 }
 .toast.errore { border-color: var(--red); background: rgba(90, 24, 20, .6); }
 
-/* ---------- Stepper (contatori) ---------- */
 .stepper-blocco { min-width: 0; }
 .cap { display: block; margin: 0 0 4px 4px; font-size: .82rem; color: var(--chalk-dim); }
 .stepper { display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; background: var(--field); border: 1px solid rgba(255, 255, 255, .14); border-radius: 20px; overflow: hidden; }
@@ -234,7 +222,6 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .stepper-btn:active { background: var(--accent); color: var(--accent-ink); }
 .stepper input { border: 0; border-radius: 0; background: transparent; box-shadow: none; min-height: 54px; padding: 0 2px; text-align: center; font: 600 1.7rem var(--display); font-variant-numeric: tabular-nums; }
 
-/* ---------- Allenamento ---------- */
 .cronometro { font-size: 1.9rem; color: var(--chalk); }
 .avanzamento { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, .14); overflow: hidden; }
 .avanzamento span { display: block; height: 100%; border-radius: 999px; background: var(--accent); box-shadow: 0 0 12px var(--accent-glow); transition: width .3s; }
@@ -261,7 +248,6 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .pallino { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-weight: 700; box-shadow: 0 4px 12px var(--accent-glow); }
 .termina { margin-top: 8px; }
 
-/* ---------- Dock del timer di recupero ---------- */
 .dock {
   position: fixed; z-index: 40; left: 12px; right: 12px; max-width: 696px; margin: 0 auto;
   bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 10px);
@@ -288,13 +274,11 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 @keyframes pulsa { 50% { transform: scale(1.04); } }
 @media (min-width: 900px) { .dock { left: 138px; } }
 
-/* ---------- Impostazioni ---------- */
 .spiegazione { margin: 4px 0 12px; font-size: .92rem; }
 .swatches { display: flex; gap: 14px; flex-wrap: wrap; }
 .swatch { width: 48px; height: 48px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 0 0 2px rgba(0, 0, 0, .2); }
 .swatch[aria-pressed=true] { border-color: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, .25), inset 0 0 0 2px rgba(0, 0, 0, .2); }
 
-/* ---------- Storico ---------- */
 .filtri .campo:last-of-type { margin-bottom: 12px; }
 .storico-testa { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .storico-esercizio { padding: 8px 0; border-top: 1px solid var(--line); }
@@ -320,7 +304,6 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .storico-durata strong { font-size: 1.15rem; }
 .oltre { color: #ff8277; font-weight: 600; font-size: .95rem; }
 
-/* ---------- Accesso ---------- */
 .login-marchio { text-align: center; margin: clamp(40px, 12vh, 110px) 0 26px; }
 .login-marchio small { display: block; margin-bottom: 8px; color: var(--chalk-dim); font-size: .7rem; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; }
 .login-marchio h1 { font: 700 2.5rem/1 var(--display); letter-spacing: .04em; text-transform: uppercase; }
@@ -328,9 +311,6 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .link-testo { display: block; width: 100%; min-height: 40px; margin-top: 10px; padding: 0; border: 0; background: none; color: var(--chalk-dim); font: 500 .95rem var(--body); cursor: pointer; }
 .link-testo:active { color: var(--chalk); }
 
-/* ---------- Modalità leggera (senza vetro) ---------- */
-/* Attiva da Impostazioni > Aspetto (classe .senza-vetro su <html>), oppure se il browser non supporta il blur
-   o l'utente chiede meno trasparenza: niente blur, niente aloni, pannelli pieni e leggibili. */
 html.senza-vetro body::before { display: none; }
 html.senza-vetro *, html.senza-vetro *::before, html.senza-vetro *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 html.senza-vetro .card { background: #1b1f26; box-shadow: none; }

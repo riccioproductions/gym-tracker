@@ -46,6 +46,35 @@ window.addEventListener('pageshow', e => {
   if (e.persisted && token.value) location.reload()
 })
 
+const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true
+
+function riallineaViewport() {
+  const meta = document.querySelector('meta[name="viewport"]')
+  if (meta) {
+    const originale = meta.getAttribute('content')
+    meta.setAttribute('content', originale.replace(/,\s*viewport-fit=cover/, ''))
+    requestAnimationFrame(() => {
+      meta.setAttribute('content', originale)
+      window.dispatchEvent(new Event('resize'))
+    })
+  }
+  const spaziatore = document.createElement('div')
+  spaziatore.style.cssText = 'height:4px;width:1px;pointer-events:none;visibility:hidden'
+  document.body.appendChild(spaziatore)
+  window.scrollTo(0, 2)
+  requestAnimationFrame(() => {
+    window.scrollTo(0, 0)
+    spaziatore.remove()
+  })
+}
+
+if (standalone) {
+  const lancia = () => [0, 150, 500].forEach(ms => setTimeout(riallineaViewport, ms))
+  if (document.readyState === 'complete') lancia()
+  else window.addEventListener('load', lancia)
+  window.addEventListener('pageshow', lancia)
+}
+
 createApp(App).use(router).mount('#app')
 
 if (token.value) sincronizzaImpostazioni()
@@ -54,6 +83,6 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js')
       .then(() => { if (token.value) assicuraPush() })
-      .catch(() => { /* push non disponibile */ })
+      .catch(() => {})
   })
 }
