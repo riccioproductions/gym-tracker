@@ -96,7 +96,11 @@ export function ripristina(serie, completo = false) {
     const dur = ultimaSerie.lato ? durataUnilaterale.value : durata.value
     const t = ultima + dur * 1000
     if (scadutoDa.value && ultima > scadutoDa.value) impostaScaduto(null) // serie già registrata dopo la fine del recupero
-    if (ultima > stop && t > Date.now()) ripresa = { fine: t, totale: dur }
+    const inizioSalvato = salvato?.fine > 0 ? salvato.fine - (salvato.totale || 0) * 1000 : 0
+    const scadutoSalvato = salvato?.fine > 0 && inizioSalvato >= ultima - 2000
+    if (scadutoSalvato) {
+      if (!completo && scadutoDa.value === null && Date.now() - salvato.fine < FINESTRA_RITARDO) impostaScaduto(salvato.fine)
+    } else if (ultima > stop && t > Date.now()) ripresa = { fine: t, totale: dur }
     else if (!completo && ultima > stop && scadutoDa.value === null && Date.now() - t < FINESTRA_RITARDO) impostaScaduto(t)
   }
   if (ripresa) avvia(ripresa.totale, ripresa.fine)
