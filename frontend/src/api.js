@@ -2,9 +2,11 @@ import { token, esci } from './composables/useAuth'
 
 const BASE = import.meta.env.VITE_API_BASE || '/api'
 const TIMEOUT_MS = 15000
+const PING_MS = 20000
 
 async function richiesta(percorso, metodo, corpo, timeoutMs) {
   let risposta
+  let testo
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
@@ -17,6 +19,7 @@ async function richiesta(percorso, metodo, corpo, timeoutMs) {
       },
       body: corpo ? JSON.stringify(corpo) : undefined
     })
+    testo = await risposta.text()
   } catch {
     const err = new Error('Server non raggiungibile. Controlla la connessione.')
     err.rete = true
@@ -24,7 +27,6 @@ async function richiesta(percorso, metodo, corpo, timeoutMs) {
   } finally {
     clearTimeout(timer)
   }
-  const testo = await risposta.text()
   let dati = null
   if (testo) { try { dati = JSON.parse(testo) } catch { dati = testo } }
   if (risposta.status === 401 && token.value) {
@@ -45,3 +47,7 @@ export async function api(percorso, metodo = 'GET', corpo = null, timeoutMs = TI
     }
   }
 }
+
+setInterval(() => {
+  if (token.value && !document.hidden) richiesta('/auth/io', 'GET', null, 6000).catch(() => {})
+}, PING_MS)

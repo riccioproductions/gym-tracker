@@ -3,6 +3,7 @@ package com.riccioproductions.gymtracker.service;
 import com.riccioproductions.gymtracker.model.*;
 import com.riccioproductions.gymtracker.repository.AllenamentoRepository;
 import com.riccioproductions.gymtracker.repository.EsercizioRepository;
+import com.riccioproductions.gymtracker.repository.PesoCorporeoRepository;
 import com.riccioproductions.gymtracker.repository.SchedaRepository;
 import com.riccioproductions.gymtracker.repository.UtenteRepository;
 import org.springframework.stereotype.Service;
@@ -17,10 +18,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-// Importa il file prodotto da /api/export nell'account dell'utente collegato.
-// SOSTITUISCE tutti i dati dell'utente (esercizi, schede, storico) con quelli del file: niente doppioni,
-// e un backup più vecchio cancella anche quanto è stato fatto dopo.
-// Tutto in un'unica transazione: se il file è danneggiato o qualcosa va storto, i dati attuali restano intatti.
 @Service
 @SuppressWarnings("unchecked")
 public class ImportService {
@@ -29,15 +26,18 @@ public class ImportService {
     private final EsercizioRepository esercizi;
     private final SchedaRepository schede;
     private final AllenamentoRepository allenamenti;
+    private final PesoCorporeoRepository pesi;
     private final AccountService account;
 
     public ImportService(UtenteRepository utenti, EsercizioRepository esercizi,
-                         SchedaRepository schede, AllenamentoRepository allenamenti, AccountService account) {
+                         SchedaRepository schede, AllenamentoRepository allenamenti,
+                         PesoCorporeoRepository pesi, AccountService account) {
         this.account = account;
         this.utenti = utenti;
         this.esercizi = esercizi;
         this.schede = schede;
         this.allenamenti = allenamenti;
+        this.pesi = pesi;
     }
 
     @Transactional
@@ -45,24 +45,21 @@ public class ImportService {
         if (radice == null || !Integer.valueOf(1).equals(intero(radice, "versione"))) {
             throw new RuntimeException("File non valido: non è un backup di GymTracker.");
         }
-        // Il file deve avere le tre sezioni, altrimenti si rischierebbe di svuotare l'account per niente
         if (!(radice.get("esercizi") instanceof List) || !(radice.get("schede") instanceof List)
                 || !(radice.get("allenamenti") instanceof List)) {
             throw new RuntimeException("File non valido: mancano esercizi, schede o allenamenti.");
         }
         Utente utente = utenti.getReferenceById(utenteId);
 
-        account.svuotaDati(utenteId); // sostituzione totale: via tutto, poi si ricostruisce dal file
+        account.svuotaDati(utenteId);
 
-        Map<String, Esercizio> catalogo = new HashMap<>(); // per nome, senza distinguere maiuscole
+        Map<String, Esercizio> catalogo = new HashMap<>();
         int esNuovi = 0;
 
-        // Esercizi del backup
         for (Object o : lista(radice.get("esercizi"))) {
             if (trovaOCrea(obj(o), utente, catalogo)) esNuovi++;
         }
 
-        // Schede -> giorni -> esercizi del giorno. Le mappe traducono i vecchi id nei nuovi oggetti.
         Map<Long, Giorno> giorni = new HashMap<>();
         Map<Long, EsercizioGiorno> eserciziGiorno = new HashMap<>();
         int nSchede = 0;
@@ -116,11 +113,10 @@ public class ImportService {
                 Long vecchioGiorno = id(gm);
                 if (vecchioGiorno != null) giorni.put(vecchioGiorno, giorno);
             }
-            schede.save(scheda); // il cascade salva giorni ed esercizi del giorno
+            schede.save(scheda);
             nSchede++;
         }
 
-        // Allenamenti
         int nAllenamenti = 0;
         for (Object ao : lista(radice.get("allenamenti"))) {
             Map<String, Object> am = obj(ao);
@@ -147,7 +143,6 @@ public class ImportService {
                 SerieEseguita s = new SerieEseguita();
                 s.setAllenamento(a);
                 s.setEsercizioGiorno(eg);
-                // L'esercizio del catalogo della serie (i backup vecchi non lo hanno: si usa quello dello slot)
                 String nomeEsSerie = txt(obj(sm.get("esercizio")), "nome");
                 Esercizio esSerie = nomeEsSerie == null ? null : catalogo.get(chiave(nomeEsSerie));
                 s.setEsercizio(esSerie != null ? esSerie : eg.getEsercizio());
@@ -166,14 +161,37 @@ public class ImportService {
             nAllenamenti++;
         }
 
+        int nPeso = 0;
+        if (radice.get("peso") instanceof List) {
+            pesi.deleteAll(pesi.findByUtenteIdOrderByDataAsc(utenteId));
+            pesi.flush();
+            Map<LocalDate, Double> misure = new LinkedHashMap<>();
+            for (Object po : lista(radice.get("peso"))) {
+                Map<String, Object> pm = obj(po);
+                LocalDate data = dataSola(pm, "data");
+                Double kg = reale(pm, "kg");
+                if (data == null || kg == null || kg.isNaN() || kg < 20 || kg > 500
+                        || data.isAfter(LocalDate.now()) || data.isBefore(LocalDate.of(1900, 1, 1))) continue;
+                misure.put(data, Math.round(kg * 100) / 100.0);
+            }
+            for (Map.Entry<LocalDate, Double> m : misure.entrySet()) {
+                PesoCorporeo p = new PesoCorporeo();
+                p.setUtente(utente);
+                p.setData(m.getKey());
+                p.setKg(m.getValue());
+                pesi.save(p);
+                nPeso++;
+            }
+        }
+
         Map<String, Integer> esito = new LinkedHashMap<>();
         esito.put("esercizi", esNuovi);
         esito.put("schede", nSchede);
         esito.put("allenamenti", nAllenamenti);
+        esito.put("peso", nPeso);
         return esito;
     }
 
-    /** Porta nel catalogo l'esercizio descritto da `m`; true se è stato creato (non esisteva). */
     private boolean trovaOCrea(Map<String, Object> m, Utente utente, Map<String, Esercizio> catalogo) {
         String nome = txt(m, "nome");
         if (nome == null) return false;
@@ -187,7 +205,6 @@ public class ImportService {
         return true;
     }
 
-    // ---- utilità di lettura (il JSON arriva come Map/List) ----
     private static String chiave(String nome) { return nome.trim().toLowerCase(Locale.ROOT); }
 
     private static Map<String, Object> obj(Object o) {
