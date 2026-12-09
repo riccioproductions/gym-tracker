@@ -29,7 +29,7 @@ router.beforeEach(to => {
 
 document.addEventListener('pointerdown', sbloccaAudio, { passive: true })
 
-const SOGLIA_RIAPERTURA_MS = 15000
+const SOGLIA_RIAPERTURA_MS = 10 * 60 * 1000
 let nascostaDa = null
 
 document.addEventListener('visibilitychange', () => {
@@ -39,16 +39,18 @@ document.addEventListener('visibilitychange', () => {
   }
   const assente = nascostaDa ? Date.now() - nascostaDa : 0
   nascostaDa = null
+  if (router.currentRoute.value.path === '/allenamento') return
   if (token.value && assente > SOGLIA_RIAPERTURA_MS) location.reload()
 })
 
 window.addEventListener('pageshow', e => {
-  if (e.persisted && token.value) location.reload()
+  if (e.persisted && token.value && router.currentRoute.value.path !== '/allenamento') location.reload()
 })
 
 const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true
 
 function riallineaViewport() {
+  if (window.scrollY > 0) return
   const meta = document.querySelector('meta[name="viewport"]')
   if (meta) {
     const originale = meta.getAttribute('content')
@@ -69,10 +71,9 @@ function riallineaViewport() {
 }
 
 if (standalone) {
-  const lancia = () => [0, 150, 500].forEach(ms => setTimeout(riallineaViewport, ms))
+  const lancia = () => [0, 300].forEach(ms => setTimeout(riallineaViewport, ms))
   if (document.readyState === 'complete') lancia()
-  else window.addEventListener('load', lancia)
-  window.addEventListener('pageshow', lancia)
+  else window.addEventListener('load', lancia, { once: true })
 }
 
 createApp(App).use(router).mount('#app')

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, watch, nextTick, onActivated } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onActivated, onDeactivated } from 'vue'
 import { api } from '../api'
 import { now } from '../composables/useNow'
 import { ferma, avvia as avviaRecupero, autoAvvio, ripristina, notificaAttiva, durataUnilaterale, durata as recuperoPredefinito } from '../composables/useRestTimer'
@@ -27,6 +27,7 @@ const consigli = ref([])
 const consigliPer = ref(null)
 const SIMBOLI = { su: '▲', giu: '▼' }
 let ripristinatoPer = null
+let attiva = false
 
 let versioneSerie = 0
 
@@ -104,6 +105,17 @@ async function togliSerie(eg) {
   } catch (e) { errore(e) }
 }
 
+async function vaiAlCorrente() {
+  if (!allenamento.value || !esercizi.value.length) return
+  await nextTick()
+  const indice = esercizi.value.findIndex(e => !eCompleto(e))
+  requestAnimationFrame(() => {
+    if (indice === 0) return window.scrollTo(0, 0)
+    const el = document.getElementById(indice >= 0 ? `eg-${esercizi.value[indice].id}` : 'btn-termina')
+    el?.scrollIntoView({ block: indice >= 0 ? 'start' : 'center' })
+  })
+}
+
 async function carica() {
   try {
     const inCorso = await api('/allenamenti/in-corso')
@@ -120,6 +132,7 @@ async function carica() {
       caricaUltimo()
     }
   } catch (e) { errore(e) } finally { caricamento.value = false }
+  if (allenamento.value) vaiAlCorrente()
 }
 
 async function caricaSchede() {
@@ -279,10 +292,22 @@ async function applicaConsigli() {
   } catch (e) { errore(e) } finally { occupato.value = false }
 }
 
-onActivated(carica)
+onActivated(() => { attiva = true; carica() })
+onDeactivated(() => { attiva = false })
 
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && allenamento.value && !occupato.value) risincronizzaSerie()
+const SOGLIA_ASSENZA_MS = 15000
+let nascostaDa = null
+
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) {
+    nascostaDa = Date.now()
+    return
+  }
+  const assente = nascostaDa ? Date.now() - nascostaDa : 0
+  nascostaDa = null
+  if (!allenamento.value || occupato.value) return
+  await risincronizzaSerie()
+  if (attiva && assente > SOGLIA_ASSENZA_MS) vaiAlCorrente()
 })
 </script>
 
