@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import Stepper from './Stepper.vue'
+import IconaSpunta from './IconaSpunta.vue'
 import { pesoLato } from '../utils'
 import { usaRange, avvicinamentoAttivo, serieAvvicinamento } from '../composables/useSettings'
 
@@ -75,7 +76,7 @@ function modifica(n, lato, campo, v) {
   <!-- Completato e compresso -->
   <article v-if="completato && !espansa" :id="'eg-' + eg.id" class="card esercizio" style="scroll-margin-top: 12px">
     <div class="serie fatta">
-      <span class="pallino" aria-hidden="true">✓</span>
+      <span class="pallino" aria-hidden="true"><IconaSpunta /></span>
       <div class="serie-esito">
         <strong>{{ eg.esercizio.nome }}</strong>
         <div class="serie-riepilogo">
@@ -98,29 +99,26 @@ function modifica(n, lato, campo, v) {
     </header>
 
     <div v-for="a in righeAvv" :key="a.id" class="serie" style="display: flex; align-items: center; gap: 12px; padding: 10px 0">
-      <span v-if="avvFatte[a.id]" class="pallino" aria-hidden="true">✓</span>
       <div class="serie-esito">
         <strong>{{ a.etichetta }}</strong>
         <span class="num">{{ a.rip }} rip · {{ a.carico ?? '-' }} kg</span>
       </div>
-      <button v-if="avvFatte[a.id]" class="btn btn-ghost btn-sm" @click="emit('avvicinamento', eg, a.id)">Annulla</button>
-      <button v-else class="btn btn-fatto btn-sm" @click="emit('avvicinamento', eg, a.id)">✔ Fatta</button>
+      <button class="spunta" :class="{ attiva: avvFatte[a.id] }" :aria-pressed="!!avvFatte[a.id]" :aria-label="avvFatte[a.id] ? 'Annulla' : 'Segna come fatta'" @click="emit('avvicinamento', eg, a.id)"><IconaSpunta /></button>
     </div>
 
     <div v-for="r in righe" :key="chiave(r.n, r.lato)" class="serie" :class="{ fatta: fatta(r.n, r.lato) }">
       <template v-if="fatta(r.n, r.lato)">
-        <span class="pallino" aria-hidden="true">✓</span>
         <div class="serie-esito">
           <strong>{{ etichetta(r) }}</strong>
           <span class="num">{{ fatta(r.n, r.lato).ripetizioniEffettuate }} rip · {{ fatta(r.n, r.lato).caricoEffettivo ?? '-' }} kg</span>
         </div>
-        <button class="btn btn-ghost btn-sm" :disabled="occupato" @click="emit('annulla', fatta(r.n, r.lato))">Annulla</button>
+        <button class="spunta attiva" aria-pressed="true" aria-label="Annulla" :disabled="occupato" @click="emit('annulla', fatta(r.n, r.lato))"><IconaSpunta /></button>
       </template>
 
       <template v-else-if="bozza(r.n, r.lato)">
         <div class="serie-testa">
           <strong class="serie-n">{{ etichetta(r) }}</strong>
-          <button class="btn btn-fatto btn-sm" :disabled="occupato" @click="emit('spunta', eg, r.n, r.lato)">✔ Fatta</button>
+          <button class="spunta" aria-pressed="false" aria-label="Segna come fatta" :disabled="occupato" @click="emit('spunta', eg, r.n, r.lato)"><IconaSpunta /></button>
         </div>
         <div class="serie-campi">
           <Stepper etichetta="Ripetizioni" :model-value="bozza(r.n, r.lato).rip" :step="1"

@@ -10,7 +10,7 @@
 [![Docker](https://img.shields.io/badge/Deploy-Docker-2496ED?logo=docker&logoColor=white)](#installazione-con-docker)
 [![PWA](https://img.shields.io/badge/PWA-iOS%20%7C%20Android-5A0FC8?logo=pwa&logoColor=white)](#pwa-e-notifiche)
 
-<img src="docs/mockups/02-allenamento.svg" alt="Schermata allenamento" width="260">
+<img src="docs/mockups/02-allenamento.png" alt="Schermata allenamento" width="260">
 
 </div>
 
@@ -80,22 +80,20 @@ L'interfaccia segue uno stile **Liquid Glass** con un unico colore d'accento ed 
 
 ## Mockup
 
-Anteprima delle schermate principali, in stile Liquid Glass.
+Schermate principali dell'applicazione.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/mockups/01-schede.svg" width="230" alt="Schede"><br><sub><b>Schede</b></sub></td>
-    <td align="center"><img src="docs/mockups/02-allenamento.svg" width="230" alt="Allenamento"><br><sub><b>Allenamento</b></sub></td>
-    <td align="center"><img src="docs/mockups/03-storico.svg" width="230" alt="Storico"><br><sub><b>Storico</b></sub></td>
+    <td align="center"><img src="docs/mockups/01-schede.png" width="230" alt="Schede"><br><sub><b>Schede</b></sub></td>
+    <td align="center"><img src="docs/mockups/02-allenamento.png" width="230" alt="Allenamento"><br><sub><b>Allenamento</b></sub></td>
+    <td align="center"><img src="docs/mockups/03-storico.png" width="230" alt="Storico"><br><sub><b>Storico</b></sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/mockups/04-andamento-carico.svg" width="230" alt="Andamento del carico"><br><sub><b>Andamento del carico</b></sub></td>
-    <td align="center"><img src="docs/mockups/05-peso-corporeo.svg" width="230" alt="Peso corporeo"><br><sub><b>Peso corporeo</b></sub></td>
-    <td align="center"><img src="docs/mockups/06-impostazioni.svg" width="230" alt="Impostazioni"><br><sub><b>Impostazioni</b></sub></td>
+    <td align="center"><img src="docs/mockups/04-andamento-carico.png" width="230" alt="Andamento del carico"><br><sub><b>Andamento del carico</b></sub></td>
+    <td align="center"><img src="docs/mockups/05-peso-corporeo.png" width="230" alt="Peso corporeo"><br><sub><b>Peso corporeo</b></sub></td>
+    <td align="center"><img src="docs/mockups/06-impostazioni.png" width="230" alt="Impostazioni"><br><sub><b>Impostazioni</b></sub></td>
   </tr>
 </table>
-
-> I mockup sono illustrazioni di progetto: colori, testi e dati possono differire leggermente dall'app reale.
 
 ## Stack tecnologico
 
@@ -320,7 +318,7 @@ gym-tracker/
 │   ├── src/components/       Stepper, RestDock, ExerciseCard, modali
 │   ├── src/composables/      Timer, push, sync, impostazioni, autenticazione
 │   └── public/               Icone PWA, manifest, service worker
-├── docs/mockups/             Mockup SVG usati in questo README
+├── docs/mockups/             Screenshot usati in questo README
 ├── Dockerfile                Build multi-stage (Maven + JRE 21)
 └── pom.xml
 ```
