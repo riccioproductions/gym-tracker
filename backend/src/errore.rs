@@ -78,8 +78,13 @@ impl From<sqlx::Error> for ErroreApi {
 }
 
 impl From<JsonRejection> for ErroreApi {
-    fn from(_: JsonRejection) -> Self {
-        Self::richiesta_non_valida("Dati non validi.")
+    fn from(e: JsonRejection) -> Self {
+        match e {
+            JsonRejection::MissingJsonContentType(_) => {
+                Self::nuovo(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Richiesta non valida")
+            }
+            _ => Self::richiesta_non_valida("Dati non validi."),
+        }
     }
 }
 

@@ -3,11 +3,16 @@ mod api;
 mod auth;
 mod config;
 mod errore;
+mod esercizi;
+mod esercizi_giorno;
 mod estrattori;
 mod mail;
+mod modello;
 mod pagina;
+mod schede;
 mod sicurezza;
 mod stato;
+mod validazione;
 
 use axum::routing::get;
 use axum::Router;
