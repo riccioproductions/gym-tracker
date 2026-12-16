@@ -1,6 +1,7 @@
 use crate::allenamenti;
 use crate::errore::{ErroreApi, Risultato};
 use crate::estrattori::{Json, Path, Query};
+use crate::modello::numero_semplice;
 use crate::sicurezza::UtenteAutenticato;
 use crate::stato::StatoApp;
 use crate::storico::{compatta, serie_di, RigaSerie};
@@ -55,9 +56,7 @@ fn nuovo_carico(base: Option<f64>, delta: f64) -> Option<f64> {
 }
 
 fn fmt(n: f64) -> String {
-    let testo = format!("{n}");
-    let testo = if testo.contains('.') { testo.trim_end_matches('0').trim_end_matches('.') } else { &testo };
-    testo.replace('.', ",")
+    numero_semplice(n).replace('.', ",")
 }
 
 fn per_slot(slot: &Slot, serie: &[RigaSerie], incremento: f64) -> Option<Suggerimento> {
