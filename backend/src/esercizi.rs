@@ -18,15 +18,15 @@ pub fn router() -> Router<StatoApp> {
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
-struct CorpoEsercizio {
+pub struct CorpoEsercizio {
     #[serde(deserialize_with = "testo")]
-    nome: Option<String>,
+    pub nome: Option<String>,
     #[serde(deserialize_with = "testo")]
-    gruppo_muscolare: Option<String>,
+    pub gruppo_muscolare: Option<String>,
 }
 
 impl CorpoEsercizio {
-    fn valida(&self) -> Risultato<()> {
+    pub fn valida(&self) -> Risultato<()> {
         obbligatorio(&self.nome, "Il nome dell'esercizio è obbligatorio.")?;
         lunghezza_massima(&self.nome, 100, "Il nome dell'esercizio può avere al massimo 100 caratteri.")?;
         lunghezza_massima(&self.gruppo_muscolare, 50, "Il gruppo muscolare può avere al massimo 50 caratteri.")

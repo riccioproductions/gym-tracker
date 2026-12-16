@@ -2,6 +2,7 @@ mod account;
 mod allenamenti;
 mod api;
 mod auth;
+mod backup;
 mod config;
 mod errore;
 mod esercizi;

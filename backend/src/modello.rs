@@ -11,7 +11,7 @@ pub struct Esercizio {
     pub gruppo_muscolare: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct EsercizioGiorno {
     pub id: i64,
@@ -26,7 +26,7 @@ pub struct EsercizioGiorno {
     pub avvicinamento: Option<bool>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct Giorno {
     pub id: i64,
     pub nome: String,
@@ -197,6 +197,43 @@ pub async fn giorno(conn: &mut MySqlConnection, id: i64) -> Result<Giorno, sqlx:
     Ok(Giorno { id: riga.id, nome: riga.nome, ordine: riga.ordine, esercizi })
 }
 
+pub async fn giorni_degli_allenamenti(
+    conn: &mut MySqlConnection,
+    utente_id: i64,
+) -> Result<HashMap<i64, Giorno>, sqlx::Error> {
+    let righe = sqlx::query_as::<_, RigaGiorno>(
+        "SELECT id, scheda_id, nome, ordine FROM giorno WHERE id IN (SELECT giorno_id FROM allenamento WHERE utente_id = ?)",
+    )
+    .bind(utente_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let ids: Vec<i64> = righe.iter().map(|g| g.id).collect();
+    let mut esercizi = esercizi_dei_giorni(conn, &ids, Ordinamento::Inserimento).await?;
+    Ok(righe
+        .into_iter()
+        .map(|g| {
+            let esercizi = esercizi.remove(&g.id).unwrap_or_default();
+            (g.id, Giorno { id: g.id, nome: g.nome, ordine: g.ordine, esercizi })
+        })
+        .collect())
+}
+
+pub async fn esercizi_giorno_delle_serie(
+    conn: &mut MySqlConnection,
+    utente_id: i64,
+) -> Result<HashMap<i64, EsercizioGiorno>, sqlx::Error> {
+    Ok(sqlx::query_as::<_, RigaEsercizioGiorno>(&format!(
+        "{SELEZIONE_ESERCIZI_GIORNO} WHERE eg.id IN (SELECT s.esercizio_giorno_id FROM serie_eseguita s \
+         JOIN allenamento a ON a.id = s.allenamento_id WHERE a.utente_id = ?)"
+    ))
+    .bind(utente_id)
+    .fetch_all(conn)
+    .await?
+    .into_iter()
+    .map(|r| (r.id, r.into()))
+    .collect())
+}
+
 pub async fn schede_complete(conn: &mut MySqlConnection, righe: Vec<RigaScheda>) -> Result<Vec<Scheda>, sqlx::Error> {
     let ids: Vec<i64> = righe.iter().map(|s| s.id).collect();
     let mut giorni: HashMap<i64, Vec<Giorno>> = HashMap::new();
@@ -241,6 +278,21 @@ pub mod data_ora {
         }
     }
 
+    pub fn come_java(valore: &NaiveDateTime) -> String {
+        let base = valore.format("%Y-%m-%dT%H:%M").to_string();
+        let nano = valore.nanosecond() % 1_000_000_000;
+        if valore.second() == 0 && nano == 0 {
+            return base;
+        }
+        let secondi = format!("{base}:{:02}", valore.second());
+        match nano {
+            0 => secondi,
+            n if n % 1_000_000 == 0 => format!("{secondi}.{:03}", n / 1_000_000),
+            n if n % 1_000 == 0 => format!("{secondi}.{:06}", n / 1_000),
+            n => format!("{secondi}.{n:09}"),
+        }
+    }
+
     pub fn serialize<S: Serializer>(valore: &Option<NaiveDateTime>, s: S) -> Result<S::Ok, S::Error> {
         match valore {
             Some(v) => s.serialize_str(&formatta(v)),
@@ -263,6 +315,15 @@ pub mod data_ora {
             assert_eq!(formatta(&alle(120_000)), "2026-12-16T15:20:00.12");
             assert_eq!(formatta(&alle(123_456)), "2026-12-16T15:20:00.123456");
             assert_eq!(formatta(&alle(1)), "2026-12-16T15:20:00.000001");
+        }
+
+        #[test]
+        fn come_local_date_time_to_string() {
+            assert_eq!(come_java(&alle(0)), "2026-12-16T15:20");
+            assert_eq!(come_java(&alle(120_000)), "2026-12-16T15:20:00.120");
+            assert_eq!(come_java(&alle(123_450)), "2026-12-16T15:20:00.123450");
+            let con_secondi = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap().and_hms_opt(15, 20, 7).unwrap();
+            assert_eq!(come_java(&con_secondi), "2026-12-16T15:20:07");
         }
     }
 }

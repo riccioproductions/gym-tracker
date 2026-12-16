@@ -10,18 +10,18 @@ use chrono::{Local, NaiveDate};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
-const KG_MIN: f64 = 20.0;
-const KG_MAX: f64 = 500.0;
+pub const KG_MIN: f64 = 20.0;
+pub const KG_MAX: f64 = 500.0;
 
 pub fn router() -> Router<StatoApp> {
     Router::new().route("/peso", get(elenco).post(salva)).route("/peso/{id}", delete(elimina))
 }
 
 #[derive(Serialize, FromRow)]
-struct PesoCorporeo {
-    id: i64,
-    data: NaiveDate,
-    kg: f64,
+pub struct PesoCorporeo {
+    pub id: i64,
+    pub data: NaiveDate,
+    pub kg: f64,
 }
 
 #[derive(Deserialize, Default)]
