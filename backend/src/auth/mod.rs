@@ -5,6 +5,7 @@ use crate::errore::{ErroreApi, Risultato};
 use crate::estrattori::Json;
 use crate::sicurezza::{password, IpClient, UtenteAutenticato};
 use crate::stato::StatoApp;
+use crate::validazione::testo;
 use axum::extract::State;
 use axum::routing::{get, post};
 use axum::Router;
@@ -37,36 +38,47 @@ pub fn router() -> Router<StatoApp> {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct Richiesta {
+    #[serde(deserialize_with = "testo")]
     username: Option<String>,
+    #[serde(deserialize_with = "testo")]
     password: Option<String>,
+    #[serde(deserialize_with = "testo")]
     codice_invito: Option<String>,
+    #[serde(deserialize_with = "testo")]
     email: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct RichiestaReset {
+    #[serde(deserialize_with = "testo")]
     email: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct ConfermaReset {
+    #[serde(deserialize_with = "testo")]
     email: Option<String>,
+    #[serde(deserialize_with = "testo")]
     codice: Option<String>,
+    #[serde(deserialize_with = "testo")]
     nuova_password: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Conferma {
+    #[serde(deserialize_with = "testo")]
     password: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct CambioEmail {
+    #[serde(deserialize_with = "testo")]
     email: Option<String>,
+    #[serde(deserialize_with = "testo")]
     password: Option<String>,
 }
 
@@ -79,6 +91,7 @@ struct Sessione {
 #[derive(Serialize)]
 struct Io {
     username: String,
+    #[serde(deserialize_with = "testo")]
     email: Option<String>,
 }
 
