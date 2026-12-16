@@ -215,6 +215,15 @@ pub async fn schede_complete(conn: &mut MySqlConnection, righe: Vec<RigaScheda>)
         .collect())
 }
 
+pub fn numero_semplice(n: f64) -> String {
+    let testo = format!("{}", n + 0.0);
+    if testo.contains('.') {
+        testo.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        testo
+    }
+}
+
 pub fn adesso() -> chrono::NaiveDateTime {
     use chrono::SubsecRound;
     chrono::Local::now().naive_local().trunc_subsecs(6)
