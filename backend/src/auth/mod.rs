@@ -299,6 +299,7 @@ async fn elimina_account(
 ) -> Risultato<()> {
     verifica_password(&stato, &utente, c.password).await?;
     account::elimina(&stato.db, utente.id).await?;
+    stato.notifiche.annulla_tutti(utente.id);
     Ok(())
 }
 
