@@ -214,3 +214,46 @@ pub async fn schede_complete(conn: &mut MySqlConnection, righe: Vec<RigaScheda>)
         })
         .collect())
 }
+
+pub fn adesso() -> chrono::NaiveDateTime {
+    use chrono::SubsecRound;
+    chrono::Local::now().naive_local().trunc_subsecs(6)
+}
+
+pub mod data_ora {
+    use chrono::{NaiveDateTime, Timelike};
+    use serde::Serializer;
+
+    pub fn formatta(valore: &NaiveDateTime) -> String {
+        let base = valore.format("%Y-%m-%dT%H:%M:%S").to_string();
+        match valore.nanosecond() % 1_000_000_000 {
+            0 => base,
+            nano => format!("{base}.{}", format!("{nano:09}").trim_end_matches('0')),
+        }
+    }
+
+    pub fn serialize<S: Serializer>(valore: &Option<NaiveDateTime>, s: S) -> Result<S::Ok, S::Error> {
+        match valore {
+            Some(v) => s.serialize_str(&formatta(v)),
+            None => s.serialize_none(),
+        }
+    }
+
+    #[cfg(test)]
+    mod test {
+        use super::*;
+        use chrono::NaiveDate;
+
+        fn alle(micro: u32) -> NaiveDateTime {
+            NaiveDate::from_ymd_opt(2026, 12, 16).unwrap().and_hms_micro_opt(15, 20, 0, micro).unwrap()
+        }
+
+        #[test]
+        fn come_iso_local_date_time() {
+            assert_eq!(formatta(&alle(0)), "2026-12-16T15:20:00");
+            assert_eq!(formatta(&alle(120_000)), "2026-12-16T15:20:00.12");
+            assert_eq!(formatta(&alle(123_456)), "2026-12-16T15:20:00.123456");
+            assert_eq!(formatta(&alle(1)), "2026-12-16T15:20:00.000001");
+        }
+    }
+}

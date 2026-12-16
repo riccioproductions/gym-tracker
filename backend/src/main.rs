@@ -1,4 +1,5 @@
 mod account;
+mod allenamenti;
 mod api;
 mod auth;
 mod config;
