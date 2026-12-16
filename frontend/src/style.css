@@ -140,6 +140,8 @@ select {
 }
 select option { color: #111; }
 input::placeholder { color: var(--chalk-faint); }
+input[type=date] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; }
+input[type=date]::-webkit-date-and-time-value { text-align: left; }
 .ricerca { margin-bottom: 12px; border-radius: 999px; padding: 0 18px; }
 .campo { display: block; margin-bottom: 12px; }
 .campo > span { display: block; margin: 0 0 6px 4px; color: var(--chalk-dim); font-size: .9rem; }
@@ -196,7 +198,7 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
   animation: sali .2s ease-out;
 }
 .foglio-testa { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
-.foglio-corpo { padding: 16px 18px; overflow-y: auto; overscroll-behavior: contain; }
+.foglio-corpo { padding: 16px 18px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .foglio-piede { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .testo-conferma { font-size: 1.05rem; }
 @keyframes sali { from { transform: translateY(24px); opacity: 0; } }
@@ -237,7 +239,7 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .nota { color: var(--chalk-dim); font-size: .9rem; }
 .serie { padding: 12px 0; border-top: 1px solid var(--line); }
 .serie:first-of-type { border-top: 0; }
-.serie-testa { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.serie-testa { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .serie-n { font: 600 1.15rem var(--display); }
 .serie-campi { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .serie.fatta { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
@@ -245,7 +247,16 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .serie-esito .num { color: var(--accent-text); font-size: 1.15rem; }
 .serie-riepilogo { display: flex; flex-direction: column; gap: 2px; }
 .serie-riepilogo .num { display: block; color: var(--accent-text); font-size: 1.15rem; white-space: nowrap; }
-.pallino { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-weight: 700; box-shadow: 0 4px 12px var(--accent-glow); }
+.pallino, .spunta { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; padding: 0; }
+.pallino { background: var(--accent); color: var(--accent-ink); box-shadow: 0 4px 12px var(--accent-glow); }
+.spunta { position: relative; background: transparent; border: 2.5px solid var(--accent); color: var(--chalk-faint); cursor: pointer; transition: background .15s, color .15s, transform .08s; }
+.spunta::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; }
+.spunta svg { opacity: .35; }
+.spunta:active { transform: scale(.92); background: var(--accent); color: var(--accent-ink); }
+.spunta:active svg, .spunta.attiva svg { opacity: 1; }
+.spunta.attiva { background: var(--accent); color: var(--accent-ink); box-shadow: 0 4px 12px var(--accent-glow); }
+.spunta.attiva:active { background: transparent; color: var(--chalk-faint); box-shadow: none; }
+.spunta:disabled { opacity: .45; cursor: not-allowed; }
 .termina { margin-top: 8px; }
 
 .dock {
