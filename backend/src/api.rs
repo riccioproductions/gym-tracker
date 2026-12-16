@@ -1,3 +1,4 @@
+use crate::auth;
 use crate::errore::ErroreApi;
 use crate::sicurezza::UtenteAutenticato;
 use crate::stato::StatoApp;
@@ -14,7 +15,10 @@ pub fn router(cors_origini: &[String]) -> Router<StatoApp> {
         .allow_headers([axum::http::header::AUTHORIZATION, axum::http::header::CONTENT_TYPE])
         .max_age(Duration::from_secs(3600));
 
-    Router::new().fallback(non_trovato).layer(cors)
+    Router::new()
+        .nest("/auth", auth::router())
+        .fallback(non_trovato)
+        .layer(cors)
 }
 
 async fn non_trovato(_: UtenteAutenticato) -> ErroreApi {

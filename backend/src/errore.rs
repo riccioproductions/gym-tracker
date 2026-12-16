@@ -29,6 +29,14 @@ impl ErroreApi {
         Self::nuovo(StatusCode::CONFLICT, messaggio)
     }
 
+    pub fn vietato(messaggio: impl Into<Cow<'static, str>>) -> Self {
+        Self::nuovo(StatusCode::FORBIDDEN, messaggio)
+    }
+
+    pub fn non_autorizzato(messaggio: impl Into<Cow<'static, str>>) -> Self {
+        Self::nuovo(StatusCode::UNAUTHORIZED, messaggio)
+    }
+
     pub fn non_autenticato() -> Self {
         Self::nuovo(StatusCode::UNAUTHORIZED, "Sessione scaduta: accedi di nuovo.")
     }

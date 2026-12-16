@@ -12,6 +12,11 @@ pub struct Config {
     pub url_pubblico: String,
     pub cors_origini: Vec<String>,
     pub cartella_statica: String,
+    pub codice_invito: String,
+    pub mail_host: String,
+    pub mail_porta: u16,
+    pub mail_utente: String,
+    pub mail_password: String,
 }
 
 fn var(nome: &str, predefinito: &str) -> String {
@@ -43,6 +48,11 @@ impl Config {
                 .filter(|o| !o.is_empty())
                 .collect(),
             cartella_statica: var("GYM_CARTELLA_STATICA", "static"),
+            codice_invito: var("GYM_CODICE_INVITO", "").trim().to_string(),
+            mail_host: var("GYM_MAIL_HOST", "smtp.gmail.com"),
+            mail_porta: numero("GYM_MAIL_PORTA", 587)?,
+            mail_utente: var("GYM_MAIL_UTENTE", "").trim().to_string(),
+            mail_password: var("GYM_MAIL_PASSWORD", ""),
         })
     }
 }

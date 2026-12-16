@@ -1,7 +1,10 @@
+mod account;
 mod api;
+mod auth;
 mod config;
 mod errore;
 mod estrattori;
+mod mail;
 mod pagina;
 mod sicurezza;
 mod stato;
@@ -9,10 +12,13 @@ mod stato;
 use axum::routing::get;
 use axum::Router;
 use config::Config;
+use mail::ServizioMail;
 use sicurezza::jwt::ServizioJwt;
+use sicurezza::limitatore::LimitatoreTentativi;
 use sqlx::mysql::{MySqlConnectOptions, MySqlPoolOptions};
 use stato::StatoApp;
 use std::error::Error;
+use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,6 +35,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let config = Config::da_ambiente()?;
     let jwt = ServizioJwt::nuovo(&config.jwt_segreto, config.jwt_durata_giorni)?;
+    let mail = ServizioMail::da_config(&config)?;
 
     let db = MySqlPoolOptions::new()
         .max_connections(10)
@@ -52,6 +59,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let stato = StatoApp {
         db,
         jwt: Arc::new(jwt),
+        limitatore: Arc::new(LimitatoreTentativi::default()),
+        mail: Arc::new(mail),
+        codice_invito: Arc::from(config.codice_invito.as_str()),
         url_pubblico: Arc::from(config.url_pubblico.as_str()),
         pagina,
     };
@@ -66,7 +76,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let ascoltatore = tokio::net::TcpListener::bind(("0.0.0.0", config.porta)).await?;
     tracing::info!("In ascolto sulla porta {}", config.porta);
-    axum::serve(ascoltatore, app)
+    axum::serve(ascoltatore, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(segnale_di_arresto())
         .await?;
     Ok(())
