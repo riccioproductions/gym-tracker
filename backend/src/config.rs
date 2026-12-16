@@ -17,6 +17,9 @@ pub struct Config {
     pub mail_porta: u16,
     pub mail_utente: String,
     pub mail_password: String,
+    pub push_pubblica: String,
+    pub push_privata: String,
+    pub push_soggetto: String,
 }
 
 fn var(nome: &str, predefinito: &str) -> String {
@@ -53,6 +56,9 @@ impl Config {
             mail_porta: numero("GYM_MAIL_PORTA", 587)?,
             mail_utente: var("GYM_MAIL_UTENTE", "").trim().to_string(),
             mail_password: var("GYM_MAIL_PASSWORD", ""),
+            push_pubblica: var("GYM_PUSH_PUBBLICA", "").trim().to_string(),
+            push_privata: var("GYM_PUSH_PRIVATA", "").trim().to_string(),
+            push_soggetto: var("GYM_PUSH_SOGGETTO", ""),
         })
     }
 }

@@ -11,6 +11,7 @@ mod estrattori;
 mod impostazioni;
 mod mail;
 mod modello;
+mod notifiche;
 mod pagina;
 mod peso;
 mod schede;
@@ -61,6 +62,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
         .await?;
     sqlx::migrate!("./migrations").run(&db).await?;
+    let notifiche = notifiche::ServizioNotifiche::nuovo(&config, db.clone())?;
 
     let cartella = Path::new(&config.cartella_statica);
     let pagina = std::fs::read_to_string(cartella.join("index.html")).ok().map(Arc::from);
@@ -73,6 +75,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         jwt: Arc::new(jwt),
         limitatore: Arc::new(LimitatoreTentativi::default()),
         mail: Arc::new(mail),
+        notifiche: Arc::new(notifiche),
         codice_invito: Arc::from(config.codice_invito.as_str()),
         url_pubblico: Arc::from(config.url_pubblico.as_str()),
         pagina,
