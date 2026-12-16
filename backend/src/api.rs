@@ -1,6 +1,6 @@
 use crate::auth;
 use crate::errore::ErroreApi;
-use crate::{allenamenti, esercizi, esercizi_giorno, impostazioni, peso, schede, storico, suggerimenti};
+use crate::{allenamenti, backup, esercizi, esercizi_giorno, impostazioni, peso, schede, storico, suggerimenti};
 use crate::sicurezza::UtenteAutenticato;
 use crate::stato::StatoApp;
 use axum::http::Method;
@@ -26,6 +26,7 @@ pub fn router(cors_origini: &[String]) -> Router<StatoApp> {
         .merge(suggerimenti::router())
         .merge(impostazioni::router())
         .merge(peso::router())
+        .merge(backup::router())
         .fallback(non_trovato)
         .layer(cors)
 }

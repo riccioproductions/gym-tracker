@@ -21,17 +21,17 @@ pub fn router() -> Router<StatoApp> {
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
-struct CorpoScheda {
+pub struct CorpoScheda {
     #[serde(deserialize_with = "testo")]
-    nome: Option<String>,
+    pub nome: Option<String>,
     #[serde(deserialize_with = "testo")]
-    descrizione: Option<String>,
+    pub descrizione: Option<String>,
     #[serde(deserialize_with = "presente")]
-    data_creazione: Option<Option<NaiveDate>>,
+    pub data_creazione: Option<Option<NaiveDate>>,
 }
 
 impl CorpoScheda {
-    fn valida(&self) -> Risultato<()> {
+    pub fn valida(&self) -> Risultato<()> {
         obbligatorio(&self.nome, "Il nome della scheda è obbligatorio.")?;
         lunghezza_massima(&self.nome, 100, "Il nome della scheda può avere al massimo 100 caratteri.")?;
         lunghezza_massima(&self.descrizione, 255, "La descrizione può avere al massimo 255 caratteri.")
@@ -40,14 +40,14 @@ impl CorpoScheda {
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
-struct CorpoGiorno {
-    nome: Option<String>,
+pub struct CorpoGiorno {
+    pub nome: Option<String>,
     #[serde(deserialize_with = "intero")]
-    ordine: Option<i32>,
+    pub ordine: Option<i32>,
 }
 
 impl CorpoGiorno {
-    fn valida(&self) -> Risultato<()> {
+    pub fn valida(&self) -> Risultato<()> {
         obbligatorio(&self.nome, "Il nome del giorno è obbligatorio.")?;
         lunghezza_massima(&self.nome, 100, "Il nome del giorno può avere al massimo 100 caratteri.")?;
         intervallo(self.ordine, 0, 1000, "L'ordine non è valido.", "L'ordine non è valido.")

@@ -23,27 +23,27 @@ pub fn router() -> Router<StatoApp> {
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
-struct CorpoEsercizioGiorno {
+pub struct CorpoEsercizioGiorno {
     #[serde(deserialize_with = "intero")]
-    serie: Option<i32>,
+    pub serie: Option<i32>,
     #[serde(deserialize_with = "intero")]
-    ripetizioni_target: Option<i32>,
+    pub ripetizioni_target: Option<i32>,
     #[serde(deserialize_with = "intero")]
-    ripetizioni_max: Option<i32>,
+    pub ripetizioni_max: Option<i32>,
     #[serde(deserialize_with = "decimale")]
-    carico: Option<f64>,
+    pub carico: Option<f64>,
     #[serde(deserialize_with = "testo")]
-    note: Option<String>,
+    pub note: Option<String>,
     #[serde(deserialize_with = "intero")]
-    ordine: Option<i32>,
+    pub ordine: Option<i32>,
     #[serde(deserialize_with = "booleano_presente")]
-    unilaterale: Option<Option<bool>>,
+    pub unilaterale: Option<Option<bool>>,
     #[serde(deserialize_with = "booleano_presente")]
-    avvicinamento: Option<Option<bool>>,
+    pub avvicinamento: Option<Option<bool>>,
 }
 
 impl CorpoEsercizioGiorno {
-    fn valida(&self) -> Risultato<()> {
+    pub fn valida(&self) -> Risultato<()> {
         intervallo(self.serie, 1, 100, "Le serie devono essere almeno 1.", "Troppe serie.")?;
         intervallo(
             self.ripetizioni_target,
