@@ -104,6 +104,7 @@ public class ImportService {
                     eg.setNote(txt(em, "note"));
                     eg.setOrdine(intero(em, "ordine"));
                     eg.setUnilaterale(Boolean.TRUE.equals(em.get("unilaterale")));
+                    eg.setAvvicinamento(Boolean.TRUE.equals(em.get("avvicinamento")));
                     giorno.getEsercizi().add(eg);
 
                     Long vecchioEg = id(em);

@@ -12,7 +12,7 @@ const emit = defineEmits(['chiudi'])
 const catalogo = ref([])
 const lista = ref([])
 const spostando = ref(false) // finché una richiesta di riordino è in corso, le frecce sono bloccate
-const vuotoForm = () => ({ aperto: false, id: null, esercizioId: '', serie: null, rip: null, carico: null, note: '', unilaterale: false, ripMax: null })
+const vuotoForm = () => ({ aperto: false, id: null, esercizioId: '', serie: null, rip: null, carico: null, note: '', unilaterale: false, avvicinamento: false, ripMax: null })
 const form = reactive(vuotoForm())
 
 watch(() => props.giorno, async g => {
@@ -32,7 +32,7 @@ async function carica(id = props.giorno?.id) {
 function apriForm(eg = null) {
   Object.assign(form, vuotoForm(), eg ? {
     id: eg.id, esercizioId: eg.esercizio.id, serie: eg.serie, rip: eg.ripetizioniTarget, ripMax: eg.ripetizioniMax ?? null,
-    carico: eg.carico, note: eg.note ?? '', unilaterale: !!eg.unilaterale
+    carico: eg.carico, note: eg.note ?? '', unilaterale: !!eg.unilaterale, avvicinamento: !!eg.avvicinamento
   } : {}, { aperto: true })
 }
 const chiudiForm = () => Object.assign(form, vuotoForm())
@@ -43,6 +43,7 @@ async function salva() {
     serie: form.serie ?? null, ripetizioniTarget: form.rip ?? null, carico: form.carico ?? null,
     note: form.note.trim() || null,
     unilaterale: form.unilaterale,
+    avvicinamento: form.avvicinamento,
     ripetizioniMax: form.ripMax ?? null
   }
   if (usaRange.value && form.rip && form.ripMax && form.ripMax < form.rip) return errore(new Error('Il massimo del range non può essere minore del minimo.'))
@@ -132,6 +133,7 @@ const ripTxt = eg => (usaRange.value && eg.ripetizioniMax ? `${eg.ripetizioniTar
     </div>
     <label class="campo"><span>Note (facoltative)</span><input v-model="form.note"></label>
     <label class="interruttore campo"><input type="checkbox" v-model="form.unilaterale"><span>Esercizio unilaterale (serie separate per SX e DX)</span></label>
+    <label class="interruttore campo"><input type="checkbox" v-model="form.avvicinamento"><span>Esegui serie di avvicinamento</span></label>
     <template #piede>
       <button class="btn btn-ghost" @click="chiudiForm">Annulla</button>
       <button class="btn btn-primario" @click="salva">Salva</button>

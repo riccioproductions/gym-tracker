@@ -56,6 +56,7 @@ public class EsercizioGiornoService {
             esistente.setCarico(eg.getCarico());
             esistente.setNote(eg.getNote());
             esistente.setUnilaterale(Boolean.TRUE.equals(eg.getUnilaterale()));
+            esistente.setAvvicinamento(Boolean.TRUE.equals(eg.getAvvicinamento()));
             if (!esistente.getGiorno().getId().equals(giornoId)) { // spostato in un altro giorno: va in fondo
                 esistente.setGiorno(giorno);
                 esistente.setOrdine(prossimoOrdine(giornoId));

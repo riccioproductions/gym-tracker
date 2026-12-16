@@ -46,4 +46,6 @@ public class EsercizioGiorno {
     private Integer ordine;
 
     private Boolean unilaterale = false;
+
+    private Boolean avvicinamento = false;
 }
