@@ -49,6 +49,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 .database(&config.db_nome),
         )
         .await?;
+    sqlx::migrate!("./migrations").run(&db).await?;
 
     let cartella = Path::new(&config.cartella_statica);
     let pagina = std::fs::read_to_string(cartella.join("index.html")).ok().map(Arc::from);
