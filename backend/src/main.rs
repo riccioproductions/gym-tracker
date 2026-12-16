@@ -13,6 +13,8 @@ mod pagina;
 mod schede;
 mod sicurezza;
 mod stato;
+mod storico;
+mod suggerimenti;
 mod validazione;
 
 use axum::routing::get;
