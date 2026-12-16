@@ -1,7 +1,7 @@
 import { watch, nextTick } from 'vue'
 import { api } from '../api'
 import { token } from './useAuth'
-import { passoKg, accento, vetro, storicoSoloMinimo, usaRange, incrementoKg, applicaSuggerimenti, durataObiettivo, ACCENTI } from './useSettings'
+import { passoKg, accento, vetro, storicoSoloMinimo, usaRange, incrementoKg, applicaSuggerimenti, durataObiettivo, avvicinamentoAttivo, avvicinamentoTesto, ACCENTI } from './useSettings'
 import { durata, durataUnilaterale, autoAvvio, allarmeAttivo } from './useRestTimer'
 
 // Impostazioni salvate sull'account: valgono su ogni dispositivo. Restano fuori quelle legate al dispositivo
@@ -18,7 +18,9 @@ const CAMPI = {
   recuperoDurata: durata,
   recuperoUnilaterale: durataUnilaterale,
   recuperoAuto: autoAvvio,
-  allarmeApp: allarmeAttivo
+  allarmeApp: allarmeAttivo,
+  avvicinamentoAttivo,
+  avvicinamentoSerie: avvicinamentoTesto
 }
 
 const istantanea = () => Object.fromEntries(Object.entries(CAMPI).map(([k, r]) => [k, r.value]))

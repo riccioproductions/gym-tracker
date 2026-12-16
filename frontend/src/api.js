@@ -2,7 +2,7 @@ import { token, esci } from './composables/useAuth'
 
 const BASE = import.meta.env.VITE_API_BASE || '/api'
 const TIMEOUT_MS = 15000
-const PING_MS = 20000
+const STATI_PROXY = [502, 503, 504]
 
 async function richiesta(percorso, metodo, corpo, timeoutMs) {
   let risposta
@@ -33,7 +33,11 @@ async function richiesta(percorso, metodo, corpo, timeoutMs) {
     esci()
     throw new Error('Sessione scaduta: accedi di nuovo.')
   }
-  if (!risposta.ok) throw new Error((dati && dati.messaggio) || `Errore ${risposta.status} su ${percorso}`)
+  if (!risposta.ok) {
+    const err = new Error((dati && dati.messaggio) || `Errore ${risposta.status} su ${percorso}`)
+    if (STATI_PROXY.includes(risposta.status)) err.rete = true
+    throw err
+  }
   return dati
 }
 
@@ -47,7 +51,3 @@ export async function api(percorso, metodo = 'GET', corpo = null, timeoutMs = TI
     }
   }
 }
-
-setInterval(() => {
-  if (token.value && !document.hidden) richiesta('/auth/io', 'GET', null, 6000).catch(() => {})
-}, PING_MS)

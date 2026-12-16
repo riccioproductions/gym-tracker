@@ -22,6 +22,7 @@ const esercizi = ref([])
 const serie = ref([])
 const bozze = reactive({})
 const extra = reactive({})
+const avvFatte = reactive({})
 const ultimo = ref(null)
 const consigli = ref([])
 const consigliPer = ref(null)
@@ -74,6 +75,19 @@ const proiezione = computed(() => {
   }
 })
 
+const chiaveAvv = () => `gt_avv_${allenamento.value.id}`
+function caricaAvv() {
+  Object.keys(avvFatte).forEach(k => delete avvFatte[k])
+  for (const k of ls.get(chiaveAvv(), [])) avvFatte[k] = true
+}
+function avvicinamento(eg, id) {
+  const fatta = !avvFatte[id]
+  if (fatta) avvFatte[id] = true
+  else delete avvFatte[id]
+  ls.set(chiaveAvv(), Object.keys(avvFatte))
+  if (fatta && autoAvvio.value) avviaRecupero()
+}
+
 function impostaExtra(mappa) {
   Object.keys(extra).forEach(k => delete extra[k])
   Object.assign(extra, mappa || {})
@@ -122,6 +136,7 @@ async function carica() {
     if (inCorso) {
       allenamento.value = inCorso
       impostaExtra(inCorso.serieExtra)
+      caricaAvv()
       await caricaEsercizi()
       caricaUltima()
       if (ripristinatoPer !== inCorso.id) { ripristina(serie.value); ripristinatoPer = inCorso.id }
@@ -194,6 +209,7 @@ async function avvia() {
     allenamento.value = await api(`/allenamenti/avvia/${giornoId.value}`, 'POST')
     Object.keys(bozze).forEach(k => delete bozze[k])
     impostaExtra(allenamento.value.serieExtra)
+    caricaAvv()
     ferma()
     ripristinatoPer = allenamento.value.id
     caricaUltima()
@@ -264,8 +280,10 @@ async function termina() {
   try {
     await api(`/allenamenti/${id}/termina`, 'PUT')
     ferma()
+    try { localStorage.removeItem(chiaveAvv()) } catch { /* storage non disponibile */ }
     allenamento.value = null
     esercizi.value = []; serie.value = []
+    Object.keys(avvFatte).forEach(k => delete avvFatte[k])
     Object.keys(bozze).forEach(k => delete bozze[k])
     Object.keys(extra).forEach(k => delete extra[k])
     await caricaSchede()
@@ -353,9 +371,9 @@ document.addEventListener('visibilitychange', async () => {
       <RestPanel />
 
       <p v-if="!esercizi.length" class="card vuoto">Questo giorno non ha esercizi. Aggiungili da Schede.</p>
-      <ExerciseCard v-for="eg in esercizi" :key="eg.id" :eg="eg" :serie="serie" :bozze="bozze" :ultima="ultima[eg.id]"
+      <ExerciseCard v-for="eg in esercizi" :key="eg.id" :eg="eg" :serie="serie" :bozze="bozze" :avv-fatte="avvFatte" :ultima="ultima[eg.id]"
                     :passo-kg="passoKg" :occupato="occupato" :totale="totaleSerie(eg)" :rimovibile="rimovibile(eg)"
-                    @spunta="spunta" @annulla="annulla" @aggiungi="aggiungiSerie" @togli="togliSerie" />
+                    @spunta="spunta" @annulla="annulla" @aggiungi="aggiungiSerie" @togli="togliSerie" @avvicinamento="avvicinamento" />
 
       <button id="btn-termina" class="btn btn-pericolo btn-blocco termina" @click="termina">Termina allenamento</button>
     </template>

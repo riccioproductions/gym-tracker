@@ -2,15 +2,15 @@
 import { computed, ref, watch } from 'vue'
 import Stepper from './Stepper.vue'
 import { pesoLato } from '../utils'
-import { usaRange } from '../composables/useSettings'
+import { usaRange, avvicinamentoAttivo, serieAvvicinamento } from '../composables/useSettings'
 
 const props = defineProps({
-  eg: Object, serie: Array, bozze: Object, passoKg: Number, occupato: Boolean,
+  eg: Object, serie: Array, bozze: Object, avvFatte: Object, passoKg: Number, occupato: Boolean,
   totale: Number,       // serie totali (scheda + aggiuntive)
   rimovibile: Boolean,  // l'ultima serie aggiuntiva si può togliere
   ultima: Array // es. ['8×20', '8×20', '7×20']: sessione precedente
 })
-const emit = defineEmits(['spunta', 'annulla', 'aggiungi', 'togli'])
+const emit = defineEmits(['spunta', 'annulla', 'aggiungi', 'togli', 'avvicinamento'])
 
 const totale = computed(() => props.totale || props.eg.serie || 1)
 const unilaterale = computed(() => !!props.eg.unilaterale)
@@ -30,6 +30,19 @@ const chiave = (n, lato) => `${props.eg.id}_${n}${lato ? '_' + lato : ''}`
 const fatta = (n, lato) => mie.value.find(s => s.numeroSerie === n && (s.lato || null) === lato)
 const bozza = (n, lato) => props.bozze[chiave(n, lato)]
 const etichetta = r => `Serie ${r.n}${r.lato ? ' · ' + r.lato : ''}`
+
+const caricoBase = computed(() => bozza(1, unilaterale.value ? 'SX' : null)?.car ?? props.eg.carico)
+const righeAvv = computed(() => {
+  if (!props.eg.avvicinamento || !avvicinamentoAttivo.value) return []
+  const base = Number(caricoBase.value)
+  const noto = caricoBase.value != null && Number.isFinite(base) && base > 0
+  return serieAvvicinamento.value.map((s, i) => ({
+    id: `avv_${props.eg.id}_${i}`,
+    etichetta: `Avvicinamento ${i + 1}`,
+    rip: s.rip,
+    carico: noto ? Math.floor(base * s.perc / 100 + 1e-9) : null
+  }))
+})
 
 // Esercizio completato: si riduce a una riga (si può riaprire per correggere)
 const completato = computed(() => righe.value.every(r => fatta(r.n, r.lato)))
@@ -83,6 +96,16 @@ function modifica(n, lato, campo, v) {
       <p v-if="obiettivo" class="nota">{{ obiettivo }}</p>
       <p v-if="ultima && ultima.length" class="nota">Ultima volta: {{ ultima.join(' · ') }} kg</p>
     </header>
+
+    <div v-for="a in righeAvv" :key="a.id" class="serie" style="display: flex; align-items: center; gap: 12px; padding: 10px 0">
+      <span v-if="avvFatte[a.id]" class="pallino" aria-hidden="true">✓</span>
+      <div class="serie-esito">
+        <strong>{{ a.etichetta }}</strong>
+        <span class="num">{{ a.rip }} rip · {{ a.carico ?? '-' }} kg</span>
+      </div>
+      <button v-if="avvFatte[a.id]" class="btn btn-ghost btn-sm" @click="emit('avvicinamento', eg, a.id)">Annulla</button>
+      <button v-else class="btn btn-fatto btn-sm" @click="emit('avvicinamento', eg, a.id)">✔ Fatta</button>
+    </div>
 
     <div v-for="r in righe" :key="chiave(r.n, r.lato)" class="serie" :class="{ fatta: fatta(r.n, r.lato) }">
       <template v-if="fatta(r.n, r.lato)">

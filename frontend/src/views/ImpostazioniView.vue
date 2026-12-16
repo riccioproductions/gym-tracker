@@ -1,6 +1,6 @@
 <script setup>
 import { ref, reactive, computed, onActivated } from 'vue'
-import { passoKg, accento, PASSI_PESO, ACCENTI, storicoSoloMinimo, usaRange, incrementoKg, PASSI_INCREMENTO, applicaSuggerimenti, durataObiettivo, vetro } from '../composables/useSettings'
+import { passoKg, accento, PASSI_PESO, ACCENTI, storicoSoloMinimo, usaRange, incrementoKg, PASSI_INCREMENTO, applicaSuggerimenti, durataObiettivo, vetro, avvicinamentoAttivo, serieAvvicinamento, impostaAvvicinamento, aggiungiAvvicinamento, rimuoviAvvicinamento, MAX_AVVICINAMENTO } from '../composables/useSettings'
 import { provaSuono, allarmeAttivo, notificaAttiva, chiediNotifiche, durata, imposta, durataUnilaterale, impostaUnilaterale, PASSO } from '../composables/useRestTimer'
 import { nomeUtente, esci } from '../composables/useAuth'
 import { mmss, ls } from '../utils'
@@ -144,6 +144,25 @@ async function procediPw() {
         </div>
         <label class="interruttore campo"><input type="checkbox" v-model="applicaSuggerimenti"><span>Applica i suggerimenti alla scheda</span></label>
         <p class="dim spiegazione">Attiva: a fine allenamento ti viene chiesto se aggiornare il carico degli esercizi nella scheda con i valori suggeriti. Disattiva: ricevi solo il suggerimento.</p>
+      </template>
+    </div>
+
+    <div class="card">
+      <h3>Serie di avvicinamento</h3>
+      <p class="dim spiegazione">Si attivano per il singolo esercizio spuntando l'opzione nel form dell'esercizio in scheda. Il carico è la percentuale del carico delle serie allenanti.</p>
+      <label class="interruttore campo"><input type="checkbox" v-model="avvicinamentoAttivo"><span>Usa le serie di avvicinamento</span></label>
+      <template v-if="avvicinamentoAttivo">
+        <div v-for="(s, i) in serieAvvicinamento" :key="i" style="margin-bottom: 14px">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+            <p class="dim spiegazione" style="margin: 0"><strong>Serie {{ i + 1 }}</strong></p>
+            <button v-if="serieAvvicinamento.length > 1" class="btn btn-ghost btn-sm" @click="rimuoviAvvicinamento(i)">Rimuovi</button>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+            <Stepper :model-value="s.perc" etichetta="Carico (%)" :min="1" :max="100" :step="5" @update:model-value="v => impostaAvvicinamento(i, 'perc', v)" />
+            <Stepper :model-value="s.rip" etichetta="Ripetizioni" :min="1" :max="99" @update:model-value="v => impostaAvvicinamento(i, 'rip', v)" />
+          </div>
+        </div>
+        <button class="btn btn-sm" :disabled="serieAvvicinamento.length >= MAX_AVVICINAMENTO" @click="aggiungiAvvicinamento">+ Aggiungi serie</button>
       </template>
     </div>
 
