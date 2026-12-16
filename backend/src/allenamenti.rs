@@ -127,7 +127,7 @@ struct ModificaSerie {
     carico_effettivo: Option<f64>,
 }
 
-const SELEZIONE_ALLENAMENTO: &str = "SELECT a.id, a.giorno_id, g.nome AS giorno_nome, a.data_inizio, a.data_fine, \
+pub const SELEZIONE_ALLENAMENTO: &str = "SELECT a.id, a.giorno_id, g.nome AS giorno_nome, a.data_inizio, a.data_fine, \
      CAST(a.stato AS CHAR) AS stato FROM allenamento a JOIN giorno g ON g.id = a.giorno_id";
 
 const SELEZIONE_SERIE: &str = "SELECT id, esercizio_giorno_id, nome_esercizio, numero_serie, lato, \
