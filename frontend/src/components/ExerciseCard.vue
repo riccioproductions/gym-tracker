@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import Stepper from './Stepper.vue'
 import IconaSpunta from './IconaSpunta.vue'
 import { pesoLato } from '../utils'
+import { chiaveAvvicinamento } from '../composables/useAvvicinamento'
 import { usaRange, avvicinamentoAttivo, serieAvvicinamento } from '../composables/useSettings'
 
 const props = defineProps({
@@ -38,7 +39,8 @@ const righeAvv = computed(() => {
   const base = Number(caricoBase.value)
   const noto = caricoBase.value != null && Number.isFinite(base) && base > 0
   return serieAvvicinamento.value.map((s, i) => ({
-    id: `avv_${props.eg.id}_${i}`,
+    id: chiaveAvvicinamento(props.eg.id, i),
+    indice: i,
     etichetta: `Avvicinamento ${i + 1}`,
     rip: s.rip,
     carico: noto ? Math.floor(base * s.perc / 100 + 1e-9) : null
@@ -103,7 +105,7 @@ function modifica(n, lato, campo, v) {
         <strong>{{ a.etichetta }}</strong>
         <span class="num">{{ a.rip }} rip · {{ a.carico ?? '-' }} kg</span>
       </div>
-      <button class="spunta" :class="{ attiva: avvFatte[a.id] }" :aria-pressed="!!avvFatte[a.id]" :aria-label="avvFatte[a.id] ? 'Annulla' : 'Segna come fatta'" @click="emit('avvicinamento', eg, a.id)"><IconaSpunta /></button>
+      <button class="spunta" :class="{ attiva: avvFatte[a.id] }" :aria-pressed="!!avvFatte[a.id]" :aria-label="avvFatte[a.id] ? 'Annulla' : 'Segna come fatta'" @click="emit('avvicinamento', eg, a.indice)"><IconaSpunta /></button>
     </div>
 
     <div v-for="r in righe" :key="chiave(r.n, r.lato)" class="serie" :class="{ fatta: fatta(r.n, r.lato) }">
