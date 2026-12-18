@@ -2,7 +2,7 @@
   "id": "/",
   "name": "GymTracker",
   "short_name": "GymTracker",
-  "description": "Schede, serie, recuperi e progressi dei tuoi allenamenti.",
+  "description": "Il tuo diario di allenamento",
   "lang": "it",
   "dir": "ltr",
   "start_url": "/",
