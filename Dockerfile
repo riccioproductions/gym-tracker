@@ -1,3 +1,10 @@
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
 FROM rust:1-slim-bookworm AS backend
 WORKDIR /app
 COPY backend/Cargo.toml backend/Cargo.lock ./
@@ -12,5 +19,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=backend /app/target/release/gymtracker ./gymtracker
+COPY --from=frontend /frontend/dist ./static
 EXPOSE 8080
 ENTRYPOINT ["./gymtracker"]
