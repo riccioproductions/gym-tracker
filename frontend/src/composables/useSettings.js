@@ -1,5 +1,6 @@
 import { ref, watch, computed } from 'vue'
 import { ls } from '../utils'
+import { coloreValido, tavolozza } from '../colore'
 
 export const PASSI_PESO = [0.25, 0.5, 1, 2.5, 5]
 export const ACCENTI = {
@@ -8,19 +9,42 @@ export const ACCENTI = {
   arancione: { nome: 'Arancione', c: '#ff8a3d', ink: '#1f0d00' },
   viola: { nome: 'Viola', c: '#9b6bff', ink: '#ffffff' },
   rosso: { nome: 'Rosso', c: '#ff4757', ink: '#ffffff' },
-  bianco: { nome: 'Bianco', c: '#f4f6f8', ink: '#0f172a' }
+  bianco: { nome: 'Bianco', c: '#f4f6f8', ink: '#0f172a', chiaro: { nome: 'Nero', c: '#1d2430', ink: '#ffffff' } }
 }
 
 export const passoKg = ref(Number(ls.get('gt_passo_peso', 0.5)))
 const salvato = ls.get('gt_accento', 'arancione')
-export const accento = ref(ACCENTI[salvato] ? salvato : 'arancione')
+export const accentoValido = v => Object.hasOwn(ACCENTI, v) || coloreValido(v)
+export const accento = ref(accentoValido(salvato) ? salvato : 'arancione')
+export const temaChiaro = ref(ls.get('gt_tema_chiaro', false) === true)
+const personalizzatoSalvato = ls.get('gt_accento_personale', null)
+export const accentoPersonale = ref(coloreValido(personalizzatoSalvato) ? personalizzatoSalvato : null)
+
+const tema = computed(() => (temaChiaro.value ? 'chiaro' : 'scuro'))
+export const accentiTema = computed(() => Object.fromEntries(Object.entries(ACCENTI).map(([chiave, a]) => {
+  const { nome, c, ink } = (temaChiaro.value && a.chiaro) || a
+  return [chiave, { nome, ...tavolozza(c, tema.value, ink) }]
+})))
+export const tavolozzaPersonale = computed(() => (accentoPersonale.value ? tavolozza(accentoPersonale.value, tema.value) : null))
+const tavolozzaAttiva = computed(() => accentiTema.value[accento.value] ?? tavolozza(accento.value, tema.value))
 
 watch(passoKg, v => ls.set('gt_passo_peso', v))
 watch(accento, v => {
   ls.set('gt_accento', v)
-  const a = ACCENTI[v] || ACCENTI.blu
-  document.documentElement.style.setProperty('--accent', a.c)
-  document.documentElement.style.setProperty('--accent-ink', a.ink)
+  if (!coloreValido(v)) return
+  accentoPersonale.value = v
+  ls.set('gt_accento_personale', v)
+}, { immediate: true })
+
+const COLORE_BARRA = { scuro: '#121418', chiaro: '#e9edf3' }
+watch([tavolozzaAttiva, tema], ([a, t]) => {
+  const radice = document.documentElement
+  ls.set('gt_tema_chiaro', temaChiaro.value)
+  radice.classList.toggle('chiaro', temaChiaro.value)
+  radice.style.setProperty('--accent', a.accento)
+  radice.style.setProperty('--accent-ink', a.ink)
+  radice.style.setProperty('--accent-text', a.testo)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', COLORE_BARRA[t])
 }, { immediate: true })
 
 // Effetto vetro (Liquid Glass): da spegnere sugli smartphone poco potenti.

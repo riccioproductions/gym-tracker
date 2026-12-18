@@ -1,6 +1,6 @@
 <script setup>
 import { ref, reactive, computed, onActivated } from 'vue'
-import { passoKg, accento, PASSI_PESO, ACCENTI, storicoSoloMinimo, usaRange, incrementoKg, PASSI_INCREMENTO, applicaSuggerimenti, durataObiettivo, vetro, avvicinamentoAttivo, serieAvvicinamento, impostaAvvicinamento, aggiungiAvvicinamento, rimuoviAvvicinamento, MAX_AVVICINAMENTO } from '../composables/useSettings'
+import { passoKg, accento, accentiTema, accentoPersonale, tavolozzaPersonale, temaChiaro, PASSI_PESO, storicoSoloMinimo, usaRange, incrementoKg, PASSI_INCREMENTO, applicaSuggerimenti, durataObiettivo, vetro, avvicinamentoAttivo, serieAvvicinamento, impostaAvvicinamento, aggiungiAvvicinamento, rimuoviAvvicinamento, MAX_AVVICINAMENTO } from '../composables/useSettings'
 import { provaSuono, allarmeAttivo, notificaAttiva, chiediNotifiche, durata, imposta, durataUnilaterale, impostaUnilaterale, PASSO } from '../composables/useRestTimer'
 import { nomeUtente, esci } from '../composables/useAuth'
 import { mmss, ls } from '../utils'
@@ -12,6 +12,11 @@ import Stepper from '../components/Stepper.vue'
 import { provaRecupero, attivaPush, disattivaPush, pushAttivo, serveInstallazione, errorepush } from '../composables/usePush'
 
 const formatta = p => String(p).replace('.', ',')
+
+const personaleAttivo = computed(() => accento.value === accentoPersonale.value)
+const coloreAdattato = computed(() => personaleAttivo.value && tavolozzaPersonale.value.accento !== accentoPersonale.value)
+const stilePersonale = computed(() => (tavolozzaPersonale.value ? { background: tavolozzaPersonale.value.accento } : null))
+function riusaPersonale() { if (accentoPersonale.value) accento.value = accentoPersonale.value }
 
 // Durata obiettivo: salvata in minuti totali, mostrata come ore + minuti
 const limita = (v, max) => Math.min(max, Math.max(0, Math.round(Number(v) || 0)))
@@ -208,12 +213,26 @@ async function procediPw() {
     <h2 class="sezione">Aspetto</h2>
 
     <div class="card">
+      <h3>Tema</h3>
+      <div class="segmenti" role="group" aria-label="Tema dell'app" style="margin-top: 10px">
+        <button :aria-pressed="!temaChiaro" @click="temaChiaro = false">Scuro</button>
+        <button :aria-pressed="temaChiaro" @click="temaChiaro = true">Chiaro</button>
+      </div>
+    </div>
+
+    <div class="card">
       <h3>Colore dell'app</h3>
       <p class="dim spiegazione">Il colore usato per pulsanti, timer e serie completate.</p>
       <div class="swatches" role="group" aria-label="Colore dell'app">
-        <button v-for="(a, chiave) in ACCENTI" :key="chiave" class="swatch" :aria-pressed="accento === chiave"
-                :aria-label="a.nome" :title="a.nome" :style="{ background: a.c }" @click="accento = chiave"></button>
+        <button v-for="(a, chiave) in accentiTema" :key="chiave" class="swatch" :aria-pressed="accento === chiave"
+                :aria-label="a.nome" :title="a.nome" :style="{ background: a.accento }" @click="accento = chiave"></button>
+        <label class="swatch swatch-personale" :class="{ attiva: personaleAttivo, vuota: !accentoPersonale }" :style="stilePersonale" title="Colore personalizzato">
+          <input type="color" aria-label="Colore personalizzato" :value="accentoPersonale ?? '#3d7bff'" @click="riusaPersonale" @input="accento = $event.target.value.toLowerCase()">
+          <svg viewBox="0 0 24 24" aria-hidden="true" :style="{ color: tavolozzaPersonale?.ink ?? '#ffffff' }"><path d="M12 5v14M5 12h14"/></svg>
+        </label>
       </div>
+      <p class="dim spiegazione" style="margin: 12px 0 0">Il cerchio con il + apre la scelta di un colore libero.</p>
+      <p v-if="coloreAdattato" class="dim spiegazione" style="margin: 6px 0 0">Il colore scelto si vedrebbe poco con questo tema: l'app ne usa una versione {{ temaChiaro ? 'più scura' : 'più chiara' }}.</p>
     </div>
 
     <div class="card">
