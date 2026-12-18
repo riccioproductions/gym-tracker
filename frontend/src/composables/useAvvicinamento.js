@@ -1,52 +1,56 @@
-import { reactive } from 'vue'
+import { computed, ref } from 'vue'
 import { api } from '../api'
+import { ascoltaCoda, chiaveAvvicinamento, coda, doppioTocco, segnaAvvicinamento, soloSulTelefono } from './useCoda'
 
-export const avvFatte = reactive({})
-export const chiaveAvvicinamento = (egId, indice) => `avv_${egId}_${indice}`
+export { chiaveAvvicinamento }
 
-const inAttesa = new Set()
+const allenamentoAperto = ref(null)
+export const avvConfermate = ref({})
 let versione = 0
-let allenamentoCaricato = null
 
-export function svuotaAvvicinamento() {
+export const avvFatte = computed(() => {
+  const esito = { ...avvConfermate.value }
+  for (const op of coda.value) {
+    if (op.tipo !== 'avvicinamento' || op.allenamentoId !== allenamentoAperto.value) continue
+    const chiave = chiaveAvvicinamento(op.egId, op.indice)
+    if (op.fatta) esito[chiave] = true
+    else delete esito[chiave]
+  }
+  return esito
+})
+
+export function apriAvvicinamento(allenamentoId, confermate = {}) {
   versione++
-  Object.keys(avvFatte).forEach(k => delete avvFatte[k])
+  allenamentoAperto.value = allenamentoId
+  avvConfermate.value = confermate
 }
 
 export async function caricaAvvicinamento(allenamentoId) {
-  if (allenamentoCaricato !== allenamentoId) svuotaAvvicinamento()
-  allenamentoCaricato = allenamentoId
-  const iniziale = versione
-  let fatte
-  try { fatte = await api(`/allenamenti/${allenamentoId}/avvicinamento`) } catch { return }
-  if (iniziale !== versione || inAttesa.size) return
-  svuotaAvvicinamento()
-  for (const f of fatte) avvFatte[chiaveAvvicinamento(f.esercizioGiornoId, f.indice)] = true
-}
-
-function imposta(chiave, fatta) {
-  versione++
-  if (fatta) avvFatte[chiave] = true
-  else delete avvFatte[chiave]
-}
-
-async function salva(percorso, metodo) {
-  try { await api(percorso, metodo, null, 6000) } catch (e) {
-    if (!e.rete) throw e
-    await api(percorso, metodo, null, 6000)
+  if (allenamentoAperto.value !== allenamentoId) apriAvvicinamento(allenamentoId)
+  if (soloSulTelefono(allenamentoId)) return
+  for (;;) {
+    const iniziale = versione
+    let fatte
+    try { fatte = await api(`/allenamenti/${allenamentoId}/avvicinamento`) } catch { return }
+    if (allenamentoAperto.value !== allenamentoId) return
+    if (iniziale !== versione) continue
+    avvConfermate.value = Object.fromEntries(fatte.map(f => [chiaveAvvicinamento(f.esercizioGiornoId, f.indice), true]))
+    return
   }
 }
 
-export async function cambiaAvvicinamento(allenamentoId, egId, indice) {
+export function cambiaAvvicinamento(allenamentoId, egId, indice) {
   const chiave = chiaveAvvicinamento(egId, indice)
-  if (inAttesa.has(chiave)) return
-  const fatta = !avvFatte[chiave]
-  inAttesa.add(chiave)
-  imposta(chiave, fatta)
-  try {
-    await salva(`/allenamenti/${allenamentoId}/avvicinamento/${egId}/${indice}`, fatta ? 'PUT' : 'DELETE')
-  } catch (e) {
-    imposta(chiave, !fatta)
-    throw e
-  } finally { inAttesa.delete(chiave) }
+  if (doppioTocco(chiave)) return null
+  if (allenamentoAperto.value !== allenamentoId) apriAvvicinamento(allenamentoId)
+  const fatta = !avvFatte.value[chiave]
+  segnaAvvicinamento({ allenamentoId, egId, indice, fatta })
+  return fatta
 }
+
+ascoltaCoda(({ op, errore }) => {
+  if (op?.tipo !== 'avvicinamento' || op.allenamentoId !== allenamentoAperto.value || errore) return
+  versione++
+  const { [chiaveAvvicinamento(op.egId, op.indice)]: _, ...altre } = avvConfermate.value
+  avvConfermate.value = op.fatta ? { ...altre, [chiaveAvvicinamento(op.egId, op.indice)]: true } : altre
+})

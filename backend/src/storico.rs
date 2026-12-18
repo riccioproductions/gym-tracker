@@ -19,6 +19,7 @@ pub fn router() -> Router<StatoApp> {
     Router::new()
         .route("/storico/recenti", get(recenti))
         .route("/storico/giorno/{id}", get(per_giorno))
+        .route("/storico/ultime-volte", get(ultime_volte))
         .route("/storico/ultima-volta/{id}", get(ultima_volta))
         .route("/storico/andamento/{id}", get(andamento))
 }
@@ -384,6 +385,41 @@ pub async fn esercizi_attuali(conn: &mut MySqlConnection, giorno_id: i64) -> Res
         .collect())
 }
 
+async fn ultima_del_giorno(
+    conn: &mut MySqlConnection,
+    utente_id: i64,
+    giorno_id: i64,
+    escluso: i64,
+) -> Result<UltimaVolta, sqlx::Error> {
+    let mut esito: Vec<(i64, Vec<SerieVista>)> = Vec::new();
+    let precedente = sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM allenamento WHERE utente_id = ? AND giorno_id = ? AND id <> ? AND stato = 'COMPLETATO' \
+         ORDER BY data_inizio DESC LIMIT 1",
+    )
+    .bind(utente_id)
+    .bind(giorno_id)
+    .bind(escluso)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(precedente) = precedente else {
+        return Ok(UltimaVolta(esito));
+    };
+    let attuali = esercizi_attuali(conn, giorno_id).await?;
+    for s in compatta(&serie_di(conn, precedente).await?) {
+        if attuali.get(&s.esercizio_giorno_id) != Some(&s.esercizio_id) {
+            continue;
+        }
+        match esito.iter_mut().find(|(eg, _)| *eg == s.esercizio_giorno_id) {
+            Some((_, lista)) => lista.push(s),
+            None => esito.push((s.esercizio_giorno_id, vec![s])),
+        }
+    }
+    for (_, lista) in &mut esito {
+        lista.sort_by(ordine);
+    }
+    Ok(UltimaVolta(esito))
+}
+
 async fn ultima_volta(
     State(stato): State<StatoApp>,
     utente: UtenteAutenticato,
@@ -391,27 +427,25 @@ async fn ultima_volta(
 ) -> Risultato<Json<UltimaVolta>> {
     let mut conn = stato.db.acquire().await?;
     let corrente = allenamenti::trova(&mut conn, allenamento_id, utente.id, false).await?;
-    let attuali = esercizi_attuali(&mut conn, corrente.giorno_id).await?;
-    let storico = storico_del_giorno(&mut conn, utente.id, corrente.giorno_id).await?;
-    let mut esito: Vec<(i64, Vec<SerieVista>)> = Vec::new();
-    if let Some(prec) = storico
-        .iter()
-        .find(|a| a.id != allenamento_id && a.stato.as_deref() == Some("COMPLETATO"))
-    {
-        for s in compatta(&serie_di(&mut conn, prec.id).await?) {
-            if attuali.get(&s.esercizio_giorno_id) != Some(&s.esercizio_id) {
-                continue;
-            }
-            match esito.iter_mut().find(|(eg, _)| *eg == s.esercizio_giorno_id) {
-                Some((_, lista)) => lista.push(s),
-                None => esito.push((s.esercizio_giorno_id, vec![s])),
-            }
-        }
-        for (_, lista) in &mut esito {
-            lista.sort_by(ordine);
-        }
+    Ok(Json(ultima_del_giorno(&mut conn, utente.id, corrente.giorno_id, allenamento_id).await?))
+}
+
+async fn ultime_volte(
+    State(stato): State<StatoApp>,
+    utente: UtenteAutenticato,
+) -> Risultato<Json<HashMap<i64, UltimaVolta>>> {
+    let mut conn = stato.db.acquire().await?;
+    let giorni = sqlx::query_scalar::<_, i64>(
+        "SELECT g.id FROM giorno g JOIN scheda s ON s.id = g.scheda_id WHERE s.utente_id = ?",
+    )
+    .bind(utente.id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut esito = HashMap::new();
+    for giorno in giorni {
+        esito.insert(giorno, ultima_del_giorno(&mut conn, utente.id, giorno, 0).await?);
     }
-    Ok(Json(UltimaVolta(esito)))
+    Ok(Json(esito))
 }
 
 async fn andamento(

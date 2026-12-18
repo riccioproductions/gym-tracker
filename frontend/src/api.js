@@ -2,7 +2,6 @@ import { token, esci } from './composables/useAuth'
 
 const BASE = import.meta.env.VITE_API_BASE || '/api'
 const TIMEOUT_MS = 15000
-const STATI_PROXY = [502, 503, 504]
 
 async function richiesta(percorso, metodo, corpo, timeoutMs, opzioni) {
   let risposta
@@ -36,7 +35,9 @@ async function richiesta(percorso, metodo, corpo, timeoutMs, opzioni) {
   }
   if (!risposta.ok) {
     const err = new Error((dati && dati.messaggio) || `Errore ${risposta.status} su ${percorso}`)
-    if (STATI_PROXY.includes(risposta.status)) err.rete = true
+    err.stato = risposta.status
+    err.dalServer = !!dati?.messaggio
+    if (risposta.status >= 500) err.rete = true
     throw err
   }
   return dati

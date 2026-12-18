@@ -20,7 +20,7 @@ const voci = [
 <template>
   <div class="shell" :style="senzaNav ? { display: 'block' } : null">
     <nav v-if="!senzaNav" class="nav" aria-label="Navigazione principale">
-      <RouterLink v-for="v in voci" :key="v.to" :to="v.to">
+      <RouterLink v-for="v in voci" :key="v.to" :to="v.to" :class="{ 'router-link-active': route.path.startsWith(v.to) }">
         <svg viewBox="0 0 24 24" aria-hidden="true" v-html="v.icona"></svg>
         <span>{{ v.nome }}</span>
       </RouterLink>
