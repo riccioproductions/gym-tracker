@@ -1,6 +1,61 @@
-// Service worker di GymTracker: serve solo a ricevere le notifiche push (fine recupero) a schermo spento.
-self.addEventListener('install', () => self.skipWaiting())
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()))
+const VERSIONE = 'sviluppo'
+const FILE = []
+const PREFISSO = 'gymtracker-'
+const CACHE = PREFISSO + VERSIONE
+const ATTESA_RETE_MS = 3000
+
+const cerca = async richiesta => (await caches.match(richiesta, { cacheName: CACHE })) ?? caches.match(richiesta)
+
+async function prepara() {
+  if (!FILE.length || await caches.match('/', { cacheName: CACHE })) return
+  const cache = await caches.open(CACHE)
+  try {
+    await cache.addAll(['/', ...FILE].map(u => new Request(u, { cache: 'reload' })))
+  } catch (e) {
+    await caches.delete(CACHE)
+    throw e
+  }
+}
+
+async function pulisci() {
+  if (!await caches.match('/', { cacheName: CACHE })) return
+  const versioni = (await caches.keys()).filter(k => k.startsWith(PREFISSO))
+  await Promise.all(versioni.slice(0, -2).filter(k => k !== CACHE).map(k => caches.delete(k)))
+}
+
+async function pagina(richiesta) {
+  const rete = fetch(richiesta)
+  rete.catch(() => {})
+  try {
+    const risposta = await Promise.race([
+      rete,
+      new Promise((_, no) => setTimeout(() => no(new Error('Rete troppo lenta')), ATTESA_RETE_MS))
+    ])
+    if (risposta.status < 500) return risposta
+  } catch {}
+  return (await cerca('/')) ?? rete
+}
+
+self.addEventListener('install', e => {
+  self.skipWaiting()
+  e.waitUntil(prepara().catch(() => {}))
+})
+self.addEventListener('activate', e => e.waitUntil(Promise.all([self.clients.claim(), pulisci().catch(() => {})])))
+
+self.addEventListener('fetch', event => {
+  const { request } = event
+  const url = new URL(request.url)
+  if (!FILE.length || request.method !== 'GET' || url.origin !== self.location.origin) return
+  if (request.mode === 'navigate') {
+    if (url.pathname !== '/' && url.pathname !== '/index.html') return
+    event.respondWith(pagina(request))
+    event.waitUntil(prepara().catch(() => {}))
+    return
+  }
+  if (url.pathname.startsWith('/assets/') || FILE.includes(url.pathname)) {
+    event.respondWith(cerca(request).then(copia => copia ?? fetch(request)))
+  }
+})
 
 // Ogni push DEVE mostrare una notifica (su iOS, altrimenti Safari revoca la sottoscrizione).
 // Se una notifica di recupero è stata mostrata da meno di 30 s (es. quella locale dell'app), la nuova

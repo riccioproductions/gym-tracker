@@ -88,6 +88,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .route("/index.html", get(pagina::pagina))
         .nest("/api", api::router(&config.cors_origini))
         .fallback_service(ServeDir::new(cartella))
+        .layer(axum::middleware::from_fn(pagina::durata_in_cache))
         .layer(TraceLayer::new_for_http())
         .with_state(stato);
 

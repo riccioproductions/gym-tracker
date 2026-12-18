@@ -4,8 +4,15 @@ import App from './App.vue'
 import { sbloccaAudio } from './composables/useRestTimer'
 import { token } from './composables/useAuth'
 import { assicuraPush } from './composables/usePush'
+import { avviaCoda } from './composables/useCoda'
 import { sincronizzaImpostazioni } from './composables/useSync'
 import './composables/useSettings'
+import '@fontsource/barlow/latin-400.css'
+import '@fontsource/barlow/latin-500.css'
+import '@fontsource/barlow/latin-600.css'
+import '@fontsource/barlow-condensed/latin-500.css'
+import '@fontsource/barlow-condensed/latin-600.css'
+import '@fontsource/barlow-condensed/latin-700.css'
 import './style.css'
 
 const router = createRouter({
@@ -17,7 +24,7 @@ const router = createRouter({
     { path: '/schede', component: () => import('./views/SchedeView.vue') },
     { path: '/esercizi', component: () => import('./views/EserciziView.vue') },
     { path: '/storico', component: () => import('./views/StoricoView.vue') },
-    { path: '/impostazioni', component: () => import('./views/ImpostazioniView.vue') },
+    { path: '/impostazioni/:sezione?', component: () => import('./views/ImpostazioniView.vue') },
     { path: '/:altro(.*)', redirect: '/allenamento' }
   ]
 })
@@ -78,12 +85,18 @@ if (standalone) {
 
 createApp(App).use(router).mount('#app')
 
-if (token.value) sincronizzaImpostazioni()
+if (token.value) {
+  sincronizzaImpostazioni()
+  avviaCoda()
+}
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js')
-      .then(() => { if (token.value) assicuraPush() })
+      .then(registrazione => {
+        registrazione.update().catch(() => {})
+        if (token.value) assicuraPush()
+      })
       .catch(() => {})
   })
 }

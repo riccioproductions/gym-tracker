@@ -1,7 +1,8 @@
 use crate::stato::StatoApp;
-use axum::extract::State;
+use axum::extract::{Request, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, HOST};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
 const SEGNAPOSTO: &str = "__BASE_URL__";
@@ -20,6 +21,25 @@ pub async fn pagina(State(stato): State<StatoApp>, intestazioni: HeaderMap) -> R
         modello.replace(SEGNAPOSTO, &escape_html(&base)),
     )
         .into_response()
+}
+
+pub async fn durata_in_cache(richiesta: Request, prossimo: Next) -> Response {
+    let percorso = richiesta.uri().path().to_owned();
+    let mut risposta = prossimo.run(richiesta).await;
+    if let Some(durata) = durata_per(&percorso, risposta.status()) {
+        risposta.headers_mut().entry(CACHE_CONTROL).or_insert(HeaderValue::from_static(durata));
+    }
+    risposta
+}
+
+fn durata_per(percorso: &str, stato: StatusCode) -> Option<&'static str> {
+    if percorso.starts_with("/api/") {
+        None
+    } else if percorso.starts_with("/assets/") && stato.is_success() {
+        Some("public, max-age=31536000, immutable")
+    } else {
+        Some("no-cache")
+    }
 }
 
 fn primo_valore<'a>(intestazioni: &'a HeaderMap, nome: &str) -> Option<&'a str> {
@@ -72,6 +92,14 @@ mod test {
         let mut h = HeaderMap::new();
         h.insert(HOST, "localhost:8081".parse().unwrap());
         assert_eq!(base_da_richiesta(&h), "http://localhost:8081");
+    }
+
+    #[test]
+    fn solo_i_file_con_impronta_restano_in_cache() {
+        assert_eq!(durata_per("/assets/index-abc.js", StatusCode::OK), Some("public, max-age=31536000, immutable"));
+        assert_eq!(durata_per("/assets/vecchio.js", StatusCode::NOT_FOUND), Some("no-cache"));
+        assert_eq!(durata_per("/sw.js", StatusCode::OK), Some("no-cache"));
+        assert_eq!(durata_per("/api/esercizi", StatusCode::OK), None);
     }
 
     #[test]

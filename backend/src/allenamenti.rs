@@ -10,13 +10,14 @@ use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::Router;
-use chrono::NaiveDateTime;
+use chrono::{NaiveDateTime, TimeDelta};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, MySql, MySqlConnection, QueryBuilder};
 use std::collections::{BTreeMap, HashMap};
 
 const MAX_SERIE: i32 = 100;
 const MAX_AVVICINAMENTO: i32 = 10;
+const MAX_RITARDO_SECONDI: i64 = 30 * 24 * 3600;
 
 pub fn router() -> Router<StatoApp> {
     Router::new()
@@ -27,7 +28,7 @@ pub fn router() -> Router<StatoApp> {
         .route("/allenamenti/{id}/termina", put(termina))
         .route("/allenamenti/{id}/serie", get(serie).post(registra_serie))
         .route("/allenamenti/{id}/serie/{secondo}", put(modifica_serie).delete(elimina_serie))
-        .route("/allenamenti/{id}/serie-extra/{secondo}", post(aggiungi_extra).delete(togli_extra))
+        .route("/allenamenti/{id}/serie-extra/{secondo}", put(imposta_extra))
         .route("/allenamenti/{id}/avvicinamento", get(avvicinamento))
         .route("/allenamenti/{id}/avvicinamento/{secondo}/{indice}", put(segna_avvicinamento).delete(togli_avvicinamento))
 }
@@ -134,6 +135,8 @@ struct NuovaSerie {
     carico_effettivo: Option<f64>,
     #[serde(deserialize_with = "testo")]
     lato: Option<String>,
+    #[serde(deserialize_with = "intero")]
+    secondi_fa: Option<i64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -143,6 +146,25 @@ struct ModificaSerie {
     ripetizioni_effettuate: Option<i32>,
     #[serde(deserialize_with = "decimale")]
     carico_effettivo: Option<f64>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct ParametriAvvio {
+    codice: Option<String>,
+    secondi_fa: Option<i64>,
+    offline: bool,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct ParametriFine {
+    secondi_fa: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct ParametriExtra {
+    quantita: i32,
 }
 
 pub const SELEZIONE_ALLENAMENTO: &str = "SELECT a.id, a.giorno_id, g.nome AS giorno_nome, a.data_inizio, a.data_fine, \
@@ -285,27 +307,48 @@ async fn in_corso(State(stato): State<StatoApp>, utente: UtenteAutenticato) -> R
     })
 }
 
+fn codice_valido(codice: &str) -> bool {
+    (8..=40).contains(&codice.len()) && codice.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
 async fn avvia(
     State(stato): State<StatoApp>,
     utente: UtenteAutenticato,
     Path(giorno_id): Path<i64>,
+    Query(parametri): Query<ParametriAvvio>,
 ) -> Risultato<Json<AllenamentoDto>> {
+    if parametri.codice.as_deref().is_some_and(|c| !codice_valido(c)) {
+        return Err(ErroreApi::richiesta_non_valida("Codice dell'allenamento non valido."));
+    }
     let mut tx = stato.db.begin().await?;
     sqlx::query("SELECT id FROM utente WHERE id = ? FOR UPDATE").bind(utente.id).execute(&mut *tx).await?;
-    if let Some(attuale) = trova_in_corso(&mut tx, utente.id).await? {
-        return Err(ErroreApi::richiesta_non_valida(format!(
-            "C'è già un allenamento in corso (id={})",
-            attuale.id
-        )));
-    }
-    trova_giorno(&mut tx, giorno_id, utente.id, false).await?;
-    let id = sqlx::query("INSERT INTO allenamento (utente_id, giorno_id, data_inizio, stato) VALUES (?, ?, ?, 'IN_CORSO')")
+    let esistente = sqlx::query_scalar::<_, i64>("SELECT id FROM allenamento WHERE utente_id = ? AND codice = ?")
         .bind(utente.id)
-        .bind(giorno_id)
-        .bind(adesso())
-        .execute(&mut *tx)
-        .await?
-        .last_insert_id() as i64;
+        .bind(&parametri.codice)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let id = match esistente {
+        Some(id) => id,
+        None => {
+            if let Some(attuale) = trova_in_corso(&mut tx, utente.id).await?.filter(|_| !parametri.offline) {
+                return Err(ErroreApi::richiesta_non_valida(format!(
+                    "C'è già un allenamento in corso (id={})",
+                    attuale.id
+                )));
+            }
+            trova_giorno(&mut tx, giorno_id, utente.id, false).await?;
+            sqlx::query(
+                "INSERT INTO allenamento (utente_id, giorno_id, data_inizio, stato, codice) VALUES (?, ?, ?, 'IN_CORSO', ?)",
+            )
+            .bind(utente.id)
+            .bind(giorno_id)
+            .bind(avvenuto_il(adesso(), parametri.secondi_fa, None))
+            .bind(&parametri.codice)
+            .execute(&mut *tx)
+            .await?
+            .last_insert_id() as i64
+        }
+    };
     let riga = trova(&mut tx, id, utente.id, false).await?;
     let esito = dto(&mut tx, riga).await?;
     tx.commit().await?;
@@ -334,6 +377,11 @@ async fn serie(
         .fetch_all(&mut *conn)
         .await?;
     Ok(Json(serie.into_iter().map(Into::into).collect()))
+}
+
+fn avvenuto_il(ora: NaiveDateTime, secondi_fa: Option<i64>, inizio: Option<NaiveDateTime>) -> NaiveDateTime {
+    let quando = ora - TimeDelta::seconds(secondi_fa.unwrap_or(0).clamp(0, MAX_RITARDO_SECONDI));
+    inizio.map_or(quando, |i| quando.max(i.min(ora)))
 }
 
 async fn registra_serie(
@@ -378,7 +426,7 @@ async fn registra_serie(
         .bind(&lato)
         .bind(ripetizioni)
         .bind(corpo.carico_effettivo)
-        .bind(adesso())
+        .bind(avvenuto_il(adesso(), corpo.secondi_fa, allenamento.data_inizio))
         .execute(&mut *tx)
         .await?
         .last_insert_id() as i64,
@@ -428,11 +476,12 @@ async fn termina(
     State(stato): State<StatoApp>,
     utente: UtenteAutenticato,
     Path(id): Path<i64>,
+    Query(parametri): Query<ParametriFine>,
 ) -> Risultato<Json<AllenamentoDto>> {
     let mut tx = stato.db.begin().await?;
-    trova(&mut tx, id, utente.id, true).await?;
+    let allenamento = trova(&mut tx, id, utente.id, true).await?;
     sqlx::query("UPDATE allenamento SET data_fine = ?, stato = 'COMPLETATO' WHERE id = ?")
-        .bind(adesso())
+        .bind(avvenuto_il(adesso(), parametri.secondi_fa, allenamento.data_inizio))
         .bind(id)
         .execute(&mut *tx)
         .await?;
@@ -577,65 +626,52 @@ async fn allenamento_in_corso(conn: &mut MySqlConnection, id: i64, utente_id: i6
     Ok(allenamento)
 }
 
-async fn aggiungi_extra(
+async fn imposta_extra(
     State(stato): State<StatoApp>,
     utente: UtenteAutenticato,
     Path((id, eg_id)): Path<(i64, i64)>,
+    Query(ParametriExtra { quantita }): Query<ParametriExtra>,
 ) -> Risultato<Json<BTreeMap<i64, Option<i32>>>> {
     let mut tx = stato.db.begin().await?;
     let allenamento = allenamento_in_corso(&mut tx, id, utente.id).await?;
     let eg = esercizio_del_giorno(&mut tx, utente.id, &allenamento, eg_id).await?;
-    let extra = quantita_extra(&mut tx, id, eg_id).await?;
-    if eg.serie.unwrap_or(1) + extra >= MAX_SERIE {
-        return Err(ErroreApi::richiesta_non_valida("Numero massimo di serie raggiunto."));
+    let previste = eg.serie.unwrap_or(1);
+    if !(0..=MAX_SERIE).contains(&quantita) || (quantita > 0 && previste + quantita > MAX_SERIE) {
+        return Err(ErroreApi::richiesta_non_valida("Numero di serie aggiuntive non valido."));
     }
-    sqlx::query(
-        "INSERT INTO allenamento_serie_extra (allenamento_id, esercizio_giorno_id, quantita) VALUES (?, ?, ?) \
-         ON DUPLICATE KEY UPDATE quantita = VALUES(quantita)",
-    )
-    .bind(id)
-    .bind(eg_id)
-    .bind(extra + 1)
-    .execute(&mut *tx)
-    .await?;
-    let esito = mappa_extra(&mut tx, id).await?;
-    tx.commit().await?;
-    Ok(Json(esito))
-}
-
-async fn togli_extra(
-    State(stato): State<StatoApp>,
-    utente: UtenteAutenticato,
-    Path((id, eg_id)): Path<(i64, i64)>,
-) -> Risultato<Json<BTreeMap<i64, Option<i32>>>> {
-    let mut tx = stato.db.begin().await?;
-    let allenamento = allenamento_in_corso(&mut tx, id, utente.id).await?;
-    let eg = esercizio_del_giorno(&mut tx, utente.id, &allenamento, eg_id).await?;
-    let extra = quantita_extra(&mut tx, id, eg_id).await?;
-    if extra <= 0 {
-        return Err(ErroreApi::richiesta_non_valida("Non ci sono serie aggiuntive da togliere."));
+    if quantita < quantita_extra(&mut tx, id, eg_id).await? {
+        let registrata = sqlx::query(
+            "SELECT 1 FROM serie_eseguita WHERE allenamento_id = ? AND esercizio_giorno_id = ? AND numero_serie > ? LIMIT 1",
+        )
+        .bind(id)
+        .bind(eg_id)
+        .bind(previste + quantita)
+        .fetch_optional(&mut *tx)
+        .await?
+        .is_some();
+        if registrata {
+            return Err(ErroreApi::richiesta_non_valida(
+                "Questa serie è già stata registrata: annullala prima di toglierla.",
+            ));
+        }
     }
-    let ultima = eg.serie.unwrap_or(1) + extra;
-    let registrata = sqlx::query(
-        "SELECT 1 FROM serie_eseguita WHERE allenamento_id = ? AND esercizio_giorno_id = ? AND numero_serie >= ? LIMIT 1",
-    )
-    .bind(id)
-    .bind(eg_id)
-    .bind(ultima)
-    .fetch_optional(&mut *tx)
-    .await?
-    .is_some();
-    if registrata {
-        return Err(ErroreApi::richiesta_non_valida(
-            "Questa serie è già stata registrata: annullala prima di toglierla.",
-        ));
-    }
-    let query = if extra == 1 {
-        "DELETE FROM allenamento_serie_extra WHERE allenamento_id = ? AND esercizio_giorno_id = ?"
+    if quantita == 0 {
+        sqlx::query("DELETE FROM allenamento_serie_extra WHERE allenamento_id = ? AND esercizio_giorno_id = ?")
+            .bind(id)
+            .bind(eg_id)
+            .execute(&mut *tx)
+            .await?;
     } else {
-        "UPDATE allenamento_serie_extra SET quantita = quantita - 1 WHERE allenamento_id = ? AND esercizio_giorno_id = ?"
-    };
-    sqlx::query(query).bind(id).bind(eg_id).execute(&mut *tx).await?;
+        sqlx::query(
+            "INSERT INTO allenamento_serie_extra (allenamento_id, esercizio_giorno_id, quantita) VALUES (?, ?, ?) \
+             ON DUPLICATE KEY UPDATE quantita = VALUES(quantita)",
+        )
+        .bind(id)
+        .bind(eg_id)
+        .bind(quantita)
+        .execute(&mut *tx)
+        .await?;
+    }
     let esito = mappa_extra(&mut tx, id).await?;
     tx.commit().await?;
     Ok(Json(esito))
@@ -644,6 +680,25 @@ async fn togli_extra(
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn codice_dell_allenamento() {
+        assert!(codice_valido("mj2k3l-a8f9s7d6-x1"));
+        for c in ["", "corto", "CON-MAIUSCOLE", "con spazio 1", &"a".repeat(41)] {
+            assert!(!codice_valido(c), "{c}");
+        }
+    }
+
+    #[test]
+    fn orario_delle_serie_inviate_in_ritardo() {
+        let ora = chrono::NaiveDate::from_ymd_opt(2026, 1, 10).unwrap().and_hms_opt(18, 0, 0).unwrap();
+        let inizio = ora - TimeDelta::minutes(30);
+        assert_eq!(avvenuto_il(ora, None, Some(inizio)), ora);
+        assert_eq!(avvenuto_il(ora, Some(600), Some(inizio)), ora - TimeDelta::minutes(10));
+        assert_eq!(avvenuto_il(ora, Some(7200), Some(inizio)), inizio);
+        assert_eq!(avvenuto_il(ora, Some(-60), Some(inizio)), ora);
+        assert_eq!(avvenuto_il(ora, Some(i64::MAX), None), ora - TimeDelta::days(30));
+    }
 
     #[test]
     fn indice_di_avvicinamento() {

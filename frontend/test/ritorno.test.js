@@ -5,26 +5,40 @@ import { createApp, h, KeepAlive, nextTick } from 'vue'
 let serieExtra
 let rispostaDettaglio
 let app
+let senzaRete
 
 const ESERCIZIO = { id: 12, serie: 2, ripetizioniTarget: 8, carico: 50, unilaterale: false, esercizio: { id: 1, nome: 'Panca' } }
 const allenamento = () => ({ id: 5, giorno: { id: 3, nome: 'A' }, dataInizio: new Date().toISOString(), stato: 'IN_CORSO', serieExtra })
 
-function rispondi(percorso, metodo) {
+function rispondi(url, metodo) {
+  const [percorso, parametri] = url.split('?')
   if (percorso === '/api/allenamenti/in-corso') return allenamento()
   if (percorso === '/api/allenamenti/5') return rispostaDettaglio()
   if (percorso === '/api/giorni/3/esercizi') return [ESERCIZIO]
   if (percorso === '/api/allenamenti/5/serie-extra/12') {
-    serieExtra = { 12: (serieExtra[12] || 0) + (metodo === 'POST' ? 1 : -1) }
+    serieExtra = { 12: Number(new URLSearchParams(parametri).get('quantita')) }
     return serieExtra
   }
   if (percorso.startsWith('/api/storico/ultima-volta')) return {}
+  if (percorso === '/api/allenamenti/5/serie' && metodo === 'POST') return { id: 1, esercizioGiorno: { id: 12 }, numeroSerie: 1, lato: null }
   if (percorso === '/api/push/recupero/stato') return { stato: 'fermo' }
   return []
 }
 
 const righe = () => [...document.querySelectorAll('.serie-n')].map(e => e.textContent)
 const attendiRighe = n => vi.waitFor(() => expect(righe()).toHaveLength(n))
-const richieste = percorso => fetch.mock.calls.filter(([p]) => p === percorso).length
+const richieste = percorso => fetch.mock.calls.filter(([p]) => p.split('?')[0] === percorso).length
+
+async function monta() {
+  document.body.innerHTML = '<div id="app"></div>'
+  vi.resetModules()
+  const { default: Vista } = await import('../src/views/AllenamentoView.vue')
+  const { avviaCoda } = await import('../src/composables/useCoda')
+  avviaCoda()
+  app = createApp({ render: () => h(KeepAlive, null, [h(Vista)]) })
+  app.component('RouterLink', { render: () => null })
+  app.mount('#app')
+}
 
 async function tornaInPrimoPiano() {
   const prima = richieste('/api/push/recupero/stato')
@@ -34,19 +48,19 @@ async function tornaInPrimoPiano() {
 }
 
 beforeEach(async () => {
+  localStorage.clear()
+  localStorage.setItem('gt_token', '"t"')
+  senzaRete = false
   serieExtra = {}
   rispostaDettaglio = allenamento
   vi.stubGlobal('fetch', vi.fn(async (percorso, o) => {
+    if (senzaRete === 'nas spento') return { ok: false, status: 530, text: async () => 'error code: 1033' }
+    if (senzaRete) throw new Error('offline')
     const dati = await rispondi(percorso, o.method)
     return { ok: true, status: 200, text: async () => JSON.stringify(dati) }
   }))
   window.scrollTo = () => {}
-  document.body.innerHTML = '<div id="app"></div>'
-  vi.resetModules()
-  const { default: Vista } = await import('../src/views/AllenamentoView.vue')
-  app = createApp({ render: () => h(KeepAlive, null, [h(Vista)]) })
-  app.component('RouterLink', { render: () => null })
-  app.mount('#app')
+  await monta()
   await attendiRighe(2)
 })
 
@@ -77,4 +91,64 @@ it('una lettura vecchia non toglie una serie appena aggiunta', async () => {
   await vi.waitFor(() => expect(richieste('/api/push/recupero/stato')).toBe(prima + 1))
   await nextTick()
   expect(righe()).toHaveLength(3)
+})
+
+it.each([true, 'nas spento'])("senza server (%s) l'allenamento si riapre dalla copia con le serie già spuntate", async caso => {
+  senzaRete = caso
+  document.querySelector('[aria-label="Segna come fatta"]').click()
+  await attendiRighe(1)
+  app.unmount()
+  await monta()
+  await attendiRighe(1)
+  expect(righe()).toEqual(['Serie 2'])
+  expect(document.body.textContent).toContain('1 di 2 serie')
+  await vi.waitFor(() => expect(document.body.textContent).toContain('1 modifica salvata sul telefono'), { timeout: 3000 })
+})
+
+it('senza rete e senza allenamento in corso spiega cosa serve', async () => {
+  app.unmount()
+  localStorage.removeItem('gt_allenamento')
+  senzaRete = true
+  await monta()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('non c\'è ancora una copia delle schede'))
+})
+
+it("terminare con il recupero in corso ne cancella la notifica", async () => {
+  document.querySelector('[aria-label="Segna come fatta"]').click()
+  await vi.waitFor(() => expect(fetch.mock.calls.some(([p, o]) => p === '/api/push/recupero' && o.method === 'POST')).toBe(true))
+  document.querySelector('#btn-termina').click()
+  const { chiudiConferma } = await import('../src/composables/useUi')
+  chiudiConferma(true)
+  await vi.waitFor(() => expect(fetch.mock.calls.filter(([p]) => p === '/api/push/recupero').at(-1)[1].method).toBe('DELETE'))
+  await vi.waitFor(() => expect(richieste('/api/allenamenti/5/termina')).toBe(1))
+})
+
+it('con il server spento si avvia, si aggiunge una serie e si termina', async () => {
+  app.unmount()
+  localStorage.removeItem('gt_allenamento')
+  localStorage.setItem('gt_scheda', '7')
+  localStorage.setItem('gt_schede', JSON.stringify({
+    schede: [{ id: 7, nome: 'Forza', giorni: [{ id: 4, nome: 'B', ordine: 2, esercizi: [] }, { id: 3, nome: 'A', ordine: 1, esercizi: [ESERCIZIO] }] }],
+    ultime: { 3: { 12: [{ ripetizioniEffettuate: 8, caricoEffettivo: 50 }] } }
+  }))
+  senzaRete = 'nas spento'
+  await monta()
+  await vi.waitFor(() => expect([...document.querySelectorAll('.scelta')].map(b => b.textContent)).toEqual(['A', 'B']))
+  const premi = testo => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === testo).click()
+  premi('A')
+  await nextTick()
+  premi('Avvia allenamento')
+  await attendiRighe(2)
+  expect(document.body.textContent).toContain('Ultima volta: 8×50 kg')
+  premi('+ Serie')
+  await attendiRighe(3)
+  document.querySelector('[aria-label="Segna come fatta"]').click()
+  await attendiRighe(2)
+  document.querySelector('#btn-termina').click()
+  const { chiudiConferma } = await import('../src/composables/useUi')
+  chiudiConferma(true)
+  await vi.waitFor(() => expect(document.body.textContent).toContain('1 allenamento salvato sul telefono'))
+  const { coda } = await import('../src/composables/useCoda')
+  expect(coda.value.map(op => op.tipo)).toEqual(['avvia', 'extra', 'serie', 'termina'])
+  expect(new Set(coda.value.map(op => op.allenamentoId)).size).toBe(1)
 })

@@ -3,8 +3,10 @@ import { ref, reactive, computed, watch, nextTick, onActivated, onDeactivated } 
 import { api } from '../api'
 import { now } from '../composables/useNow'
 import { ferma, avvia as avviaRecupero, autoAvvio, riallinea, notificaAttiva, durataUnilaterale, durata as recuperoPredefinito } from '../composables/useRestTimer'
-import { attivaPush, assicuraPush, pushAttivo } from '../composables/usePush'
-import { avvFatte, chiaveAvvicinamento, caricaAvvicinamento, cambiaAvvicinamento, svuotaAvvicinamento } from '../composables/useAvvicinamento'
+import { attivaPush, assicuraPush, pushAttivo, recuperoSincronizzato } from '../composables/usePush'
+import { avvFatte, avvConfermate, apriAvvicinamento, caricaAvvicinamento, cambiaAvvicinamento } from '../composables/useAvvicinamento'
+import { coda, senzaRete, applicaSerie, applicaExtra, stessaSerie, registraSerie, annullaSerie, registraExtra, registraAvvio, registraFine, nuovoCodice, soloSulTelefono, svuotaCoda, ascoltaCoda, doppioTocco } from '../composables/useCoda'
+import { K_COPIA, K_SCHEDE } from '../composables/useAuth'
 import { toast, errore, conferma } from '../composables/useUi'
 import { ls, hhmmss, dataIt } from '../utils'
 import { testoRecord } from '../record'
@@ -17,13 +19,17 @@ const caricamento = ref(true)
 const occupato = ref(false)
 const allenamento = ref(null)
 const schede = ref([])
-const giorni = ref([])
+const ordinati = lista => [...(lista ?? [])].sort((a, b) => (a.ordine ?? 0) - (b.ordine ?? 0) || a.id - b.id)
+const giorni = computed(() => ordinati(schede.value.find(s => s.id === schedaId.value)?.giorni))
 const schedaId = ref(ls.get('gt_scheda', ''))
 const giornoId = ref('')
 const esercizi = ref([])
-const serie = ref([])
+const confermate = ref([])
+const serie = computed(() => applicaSerie(confermate.value, coda.value, allenamento.value?.id))
+const offline = ref(false)
 const bozze = reactive({})
-const extra = reactive({})
+const extraConfermate = ref({})
+const extra = computed(() => applicaExtra(extraConfermate.value, coda.value, allenamento.value?.id))
 const ultimo = ref(null)
 const consigli = ref([])
 const consigliPer = ref(null)
@@ -40,17 +46,19 @@ const ultima = ref({})
 
 const totaleSerie = eg => {
   const fatte = serie.value.filter(s => s.esercizioGiorno.id === eg.id).map(s => s.numeroSerie)
-  return Math.max((eg.serie || 1) + (extra[eg.id] || 0), ...fatte)
+  return Math.max((eg.serie || 1) + (extra.value[eg.id] || 0), ...fatte)
 }
 const eCompleto = eg => serie.value.filter(s => s.esercizioGiorno.id === eg.id).length >= totaleSerie(eg) * lati(eg).length
-const rimovibile = eg => (extra[eg.id] || 0) > 0
+const rimovibile = eg => (extra.value[eg.id] || 0) > 0
   && !serie.value.some(s => s.esercizioGiorno.id === eg.id && s.numeroSerie === totaleSerie(eg))
 
-watch(schedaId, async v => {
+watch(schedaId, v => {
   giornoId.value = ''
   ls.set('gt_scheda', v)
-  await caricaGiorni()
 })
+
+const daSpedire = computed(() => coda.value.filter(op => op.tipo === 'termina').length)
+const daInviare = computed(() => coda.value.filter(op => op.allenamentoId === allenamento.value?.id).length)
 
 const trascorso = computed(() => allenamento.value
   ? Math.max(0, Math.floor((now.value - new Date(allenamento.value.dataInizio)) / 1000)) : 0)
@@ -77,18 +85,13 @@ const proiezione = computed(() => {
   }
 })
 
-async function avvicinamento(eg, indice) {
-  const chiave = chiaveAvvicinamento(eg.id, indice)
-  const prima = !!avvFatte[chiave]
-  const salvataggio = cambiaAvvicinamento(allenamento.value.id, eg.id, indice)
-  if (!prima && avvFatte[chiave] && autoAvvio.value) avviaRecupero()
-  try { await salvataggio } catch (e) { errore(e) }
+function avvicinamento(eg, indice) {
+  if (cambiaAvvicinamento(allenamento.value.id, eg.id, indice) && autoAvvio.value) avviaRecupero()
 }
 
 function impostaExtra(mappa) {
   versioneExtra++
-  Object.keys(extra).forEach(k => delete extra[k])
-  Object.assign(extra, mappa || {})
+  extraConfermate.value = mappa || {}
 }
 
 function creaBozze(e) {
@@ -102,21 +105,21 @@ function creaBozze(e) {
   }
 }
 
-async function aggiungiSerie(eg) {
-  versioneExtra++
-  occupato.value = true
-  try {
-    impostaExtra(await api(`/allenamenti/${allenamento.value.id}/serie-extra/${eg.id}`, 'POST'))
-    creaBozze(eg)
-  } catch (e) { errore(e) } finally { occupato.value = false }
+function cambiaExtra(eg, quantita) {
+  registraExtra({ allenamentoId: allenamento.value.id, egId: eg.id, quantita, nome: eg.esercizio.nome })
 }
-async function togliSerie(eg) {
-  versioneExtra++
+
+function aggiungiSerie(eg) {
+  if (doppioTocco(`extra_${eg.id}`)) return
+  cambiaExtra(eg, (extra.value[eg.id] || 0) + 1)
+  creaBozze(eg)
+}
+
+function togliSerie(eg) {
+  if (doppioTocco(`extra_${eg.id}`)) return
   const n = totaleSerie(eg)
-  try {
-    impostaExtra(await api(`/allenamenti/${allenamento.value.id}/serie-extra/${eg.id}`, 'DELETE'))
-    for (const lato of lati(eg)) delete bozze[chiave(eg.id, n, lato)]
-  } catch (e) { errore(e) }
+  cambiaExtra(eg, extra.value[eg.id] - 1)
+  for (const lato of lati(eg)) delete bozze[chiave(eg.id, n, lato)]
 }
 
 async function vaiAlCorrente() {
@@ -130,56 +133,157 @@ async function vaiAlCorrente() {
   })
 }
 
-async function carica() {
-  try {
-    const inCorso = await api('/allenamenti/in-corso')
-    if (inCorso) {
-      allenamento.value = inCorso
-      impostaExtra(inCorso.serieExtra)
-      caricaAvvicinamento(inCorso.id)
-      await caricaEsercizi()
-      caricaUltima()
-      if (ripristinatoPer !== inCorso.id) { riallinea(serie.value); ripristinatoPer = inCorso.id }
-      assicuraPush()
-    } else {
-      allenamento.value = null
-      await caricaSchede()
-      caricaUltimo()
-    }
-  } catch (e) { errore(e) } finally { caricamento.value = false }
-  if (allenamento.value) vaiAlCorrente()
+const ATTESA_COPIA_MS = 2000
+let copiaMostrata = false
+
+watch([allenamento, esercizi, confermate, extraConfermate, avvConfermate, ultima], () => {
+  if (!allenamento.value || !esercizi.value.length) return
+  ls.set(K_COPIA, {
+    allenamento: allenamento.value, esercizi: esercizi.value, serie: confermate.value,
+    extra: extraConfermate.value, avvicinamento: avvConfermate.value, ultima: ultima.value
+  })
+}, { deep: true })
+
+function ripristinaCopia() {
+  if (allenamento.value && esercizi.value.length) return true
+  const copia = ls.get(K_COPIA, null)
+  if (!copia?.allenamento || (allenamento.value && allenamento.value.id !== copia.allenamento.id)) return false
+  apriAvvicinamento(copia.allenamento.id, copia.avvicinamento)
+  impostaExtra(copia.extra)
+  confermate.value = copia.serie
+  ultima.value = copia.ultima
+  esercizi.value = copia.esercizi
+  allenamento.value = copia.allenamento
+  esercizi.value.forEach(creaBozze)
+  caricamento.value = false
+  copiaMostrata = true
+  riallineaUnaVolta()
+  vaiAlCorrente()
+  return true
 }
 
-async function caricaSchede() {
-  schede.value = await api('/schede')
-  if (!schede.value.some(s => s.id === schedaId.value)) schedaId.value = ''
-  await caricaGiorni()
+function riallineaUnaVolta() {
+  if (ripristinatoPer === allenamento.value.id) return
+  ripristinatoPer = allenamento.value.id
+  riallinea(serie.value)
 }
-async function caricaGiorni() {
-  try { giorni.value = schedaId.value ? await api(`/schede/${schedaId.value}/giorni`) : [] } catch (e) { errore(e) }
+
+function chiudi() {
+  allenamento.value = null
+  esercizi.value = []
+  confermate.value = []
+  ultima.value = {}
+  apriAvvicinamento(null)
+  Object.keys(bozze).forEach(k => delete bozze[k])
+  impostaExtra(null)
+  ls.set(K_COPIA, null)
+}
+
+const senzaServer = () => Object.assign(new Error('Server non raggiungibile.'), { rete: true })
+let richiesta = 0
+
+async function cercaInCorso() {
+  const inCorso = await api('/allenamenti/in-corso')
+  const mio = [allenamento.value?.id, ls.get(K_COPIA, null)?.allenamento?.id].find(id => id && !soloSulTelefono(id))
+  if (!inCorso || !mio || inCorso.id === mio) return inCorso
+  try {
+    const dettaglio = await api(`/allenamenti/${mio}`)
+    return dettaglio.stato === 'IN_CORSO' ? dettaglio : inCorso
+  } catch (e) {
+    if (e.rete) throw e
+    return inCorso
+  }
+}
+
+async function carica() {
+  const mia = ++richiesta
+  const attuale = () => mia === richiesta
+  const attesa = setTimeout(() => { if (attuale() && !ripristinaCopia()) mostraSchedeSalvate() }, ATTESA_COPIA_MS)
+  copiaMostrata = false
+  try {
+    if (!await svuotaCoda()) throw senzaServer()
+    const versione = versioneExtra
+    const inCorso = await cercaInCorso()
+    if (!attuale()) return
+    if (inCorso) {
+      caricaAvvicinamento(inCorso.id)
+      await caricaEsercizi(inCorso, versione, attuale)
+      if (!attuale()) return
+      caricaUltima()
+      riallineaUnaVolta()
+      assicuraPush()
+      leggiSchede().catch(() => {})
+    } else {
+      if (allenamento.value || ls.get(K_COPIA, null)) chiudi()
+      const elenco = await leggiSchede()
+      if (!attuale()) return
+      mostraSchede(elenco)
+      caricaUltimo()
+    }
+    offline.value = false
+  } catch (e) {
+    if (!attuale()) return
+    if (!e.rete) errore(e)
+    else if (!ripristinaCopia()) mostraSchedeSalvate()
+  } finally {
+    clearTimeout(attesa)
+    if (attuale()) caricamento.value = false
+  }
+  if (allenamento.value && !copiaMostrata) vaiAlCorrente()
+}
+
+async function leggiSchede() {
+  const elenco = await api('/schede')
+  const ultime = ls.get(K_SCHEDE, null)?.ultime ?? {}
+  ls.set(K_SCHEDE, { schede: elenco, ultime })
+  api('/storico/ultime-volte').then(nuove => ls.set(K_SCHEDE, { schede: elenco, ultime: nuove })).catch(() => {})
+  return elenco
+}
+
+function mostraSchede(elenco) {
+  schede.value = elenco
+  if (!elenco.some(s => s.id === schedaId.value)) schedaId.value = ''
+  if (!giorni.value.some(g => g.id === giornoId.value)) giornoId.value = ''
+}
+
+function mostraSchedeSalvate() {
+  offline.value = true
+  caricamento.value = false
+  mostraSchede(ls.get(K_SCHEDE, null)?.schede ?? [])
 }
 
 async function caricaUltimo() {
   try { ultimo.value = (await api('/allenamenti/recenti?limite=1'))[0] ?? null } catch { ultimo.value = null }
 }
 
-async function caricaEsercizi() {
-  const versione = versioneSerie
-  const [eg, se] = await Promise.all([
-    api(`/giorni/${allenamento.value.giorno.id}/esercizi`),
-    api(`/allenamenti/${allenamento.value.id}/serie`)
-  ])
-  esercizi.value = eg
-  if (versione === versioneSerie) serie.value = se
-  eg.forEach(creaBozze)
+async function leggiSerie(id, insieme = null) {
+  for (;;) {
+    const versione = versioneSerie
+    const [lette, altro] = await Promise.all([api(`/allenamenti/${id}/serie`), insieme])
+    if (versione === versioneSerie) return [lette, altro]
+  }
 }
 
+async function caricaEsercizi(corrente, versione = versioneExtra, attuale = () => true) {
+  const [lette, elenco] = await leggiSerie(corrente.id, api(`/giorni/${corrente.giorno.id}/esercizi`))
+  if (!attuale()) return
+  if (allenamento.value?.id !== corrente.id) ultima.value = {}
+  if (versione === versioneExtra) impostaExtra(corrente.serieExtra)
+  confermate.value = lette
+  esercizi.value = elenco
+  allenamento.value = corrente
+  elenco.forEach(creaBozze)
+}
+
+const testiUltima = mappa => Object.fromEntries(Object.entries(mappa ?? {}).map(([id, lista]) =>
+  [id, lista.map(s => `${s.ripetizioniEffettuate}×${s.caricoEffettivo ?? '-'}`)]))
+
 async function caricaUltima() {
-  ultima.value = {}
+  const id = allenamento.value.id
+  if (soloSulTelefono(id)) return
   try {
-    const r = await api(`/storico/ultima-volta/${allenamento.value.id}`)
-    ultima.value = Object.fromEntries(Object.entries(r).map(([id, lista]) =>
-      [id, lista.map(s => `${s.ripetizioniEffettuate}×${s.caricoEffettivo ?? '-'}`)]))
+    const lette = testiUltima(await api(`/storico/ultima-volta/${id}`))
+    if (allenamento.value?.id === id) ultima.value = lette
   } catch { /* non bloccante */ }
 }
 
@@ -193,94 +297,127 @@ async function vaiAlProssimo(eg) {
 }
 
 async function risincronizzaSerie() {
-  if (!allenamento.value) return
-  const versione = versioneSerie
+  const id = allenamento.value?.id
+  if (!id || soloSulTelefono(id)) return
   try {
-    const se = await api(`/allenamenti/${allenamento.value.id}/serie`)
-    if (versione === versioneSerie) serie.value = se
+    const [lette] = await leggiSerie(id)
+    if (allenamento.value?.id === id) confermate.value = lette
   } catch { /* resta lo stato attuale */ }
 }
 
 async function risincronizzaExtra() {
-  if (!allenamento.value) return
+  const id = allenamento.value?.id
+  if (!id || soloSulTelefono(id)) return
   const versione = versioneExtra
   try {
-    const { serieExtra } = await api(`/allenamenti/${allenamento.value.id}`)
-    if (versione !== versioneExtra) return
+    const { serieExtra } = await api(`/allenamenti/${id}`)
+    if (versione !== versioneExtra || allenamento.value?.id !== id) return
     impostaExtra(serieExtra)
     esercizi.value.forEach(creaBozze)
   } catch { return }
 }
 
-async function avvia() {
-  if (!giornoId.value) return toast('Seleziona prima una scheda e un giorno.', 'errore')
-  occupato.value = true
-  if (notificaAttiva.value && !pushAttivo.value) attivaPush()
-  try {
-    allenamento.value = await api(`/allenamenti/avvia/${giornoId.value}`, 'POST')
-    Object.keys(bozze).forEach(k => delete bozze[k])
-    impostaExtra(allenamento.value.serieExtra)
-    svuotaAvvicinamento()
-    ferma()
-    ripristinatoPer = allenamento.value.id
-    caricaUltima()
-    await caricaEsercizi()
-  } catch (e) { errore(e) } finally { occupato.value = false }
-}
-
-async function inviaSerie(corpo) {
-  for (let tentativo = 1; ; tentativo++) {
-    try { return await api(`/allenamenti/${allenamento.value.id}/serie`, 'POST', corpo, 6000) }
-    catch (e) { if (!e.rete || tentativo >= 2) throw e }
+async function avviaSulServer(giorno, codice) {
+  if (offline.value || !await svuotaCoda()) return null
+  try { return await api(`/allenamenti/avvia/${giorno.id}?codice=${codice}`, 'POST', null, 6000) } catch (e) {
+    if (e.rete) return null
+    throw e
   }
 }
 
-async function spunta(eg, n, lato = null) {
-  const b = bozze[chiave(eg.id, n, lato)]
-  if (!b) return
-  if (b.rip === null || b.rip === '') return toast('Inserisci le ripetizioni effettuate.', 'errore')
-  versioneSerie++
+async function avvia() {
+  const giorno = giorni.value.find(g => g.id === giornoId.value)
+  if (!giorno) return toast('Seleziona prima una scheda e un giorno.', 'errore')
+  richiesta++
   occupato.value = true
+  if (notificaAttiva.value && !pushAttivo.value) attivaPush()
   try {
-    const nuova = await inviaSerie({
-      esercizioGiornoId: eg.id, numeroSerie: n, ripetizioniEffettuate: b.rip, caricoEffettivo: b.car, lato
-    })
-    versioneSerie++
-    if (!serie.value.some(s => s.id === nuova.id)) serie.value.push(nuova)
-    if (nuova.record) toast(testoRecord(eg.esercizio.nome, nuova.record), 'info', 6000)
-    for (let k = n + 1; k <= totaleSerie(eg); k++) {
-      const nb = bozze[chiave(eg.id, k, lato)]
-      if (nb && !nb.toccato) { nb.rip = b.rip; nb.car = b.car }
+    const codice = nuovoCodice()
+    const creato = await avviaSulServer(giorno, codice)
+    chiudi()
+    ferma()
+    const nuovo = creato ?? {
+      id: registraAvvio(codice, giorno), giorno: { id: giorno.id, nome: giorno.nome },
+      dataInizio: new Date().toISOString(), stato: 'IN_CORSO', serieExtra: {}
     }
-    if (lato === 'SX') {
-      const dx = bozze[chiave(eg.id, n, 'DX')]
-      if (dx && !dx.toccato) dx.car = b.car
-    }
-    if (esercizi.value.every(eCompleto)) ferma()
-    else if (autoAvvio.value) avviaRecupero(eg.unilaterale ? durataUnilaterale.value : undefined)
-    vaiAlProssimo(eg)
-  } catch (e) {
-    errore(e)
-    risincronizzaSerie()
-  } finally { occupato.value = false }
+    apriAvvicinamento(nuovo.id)
+    ripristinatoPer = nuovo.id
+    ultima.value = testiUltima(ls.get(K_SCHEDE, null)?.ultime?.[giorno.id])
+    esercizi.value = ordinati(giorno.esercizi)
+    allenamento.value = nuovo
+    esercizi.value.forEach(creaBozze)
+    window.scrollTo(0, 0)
+    if (!creato) return
+    await caricaEsercizi(nuovo)
+    caricaUltima()
+  } catch (e) { if (!e.rete) errore(e) } finally { occupato.value = false }
 }
 
-async function annulla(s) {
-  versioneSerie++
-  occupato.value = true
-  try {
-    await api(`/allenamenti/${allenamento.value.id}/serie/${s.id}`, 'DELETE')
-    versioneSerie++
-    const eraUltima = serie.value.every(x => new Date(x.timestampCompletamento) <= new Date(s.timestampCompletamento))
-    serie.value = serie.value.filter(x => x.id !== s.id)
-    const b = bozze[chiave(s.esercizioGiorno.id, s.numeroSerie, s.lato || null)]
-    if (b) { b.rip = s.ripetizioniEffettuate; b.car = s.caricoEffettivo; b.toccato = true }
-    if (eraUltima) ferma()
-  } catch (e) {
-    errore(e)
-    risincronizzaSerie()
-  } finally { occupato.value = false }
+function spunta(eg, n, lato = null) {
+  const k = chiave(eg.id, n, lato)
+  const b = bozze[k]
+  if (!b) return
+  if (b.rip === null || b.rip === '') return toast('Inserisci le ripetizioni effettuate.', 'errore')
+  if (doppioTocco(k)) return
+  registraSerie({ allenamentoId: allenamento.value.id, egId: eg.id, numero: n, lato, rip: b.rip, car: b.car, nome: eg.esercizio.nome })
+  for (let i = n + 1; i <= totaleSerie(eg); i++) {
+    const nb = bozze[chiave(eg.id, i, lato)]
+    if (nb && !nb.toccato) { nb.rip = b.rip; nb.car = b.car }
+  }
+  if (lato === 'SX') {
+    const dx = bozze[chiave(eg.id, n, 'DX')]
+    if (dx && !dx.toccato) dx.car = b.car
+  }
+  if (esercizi.value.every(eCompleto)) ferma()
+  else if (autoAvvio.value) avviaRecupero(eg.unilaterale ? durataUnilaterale.value : undefined)
+  vaiAlProssimo(eg)
 }
+
+function annulla(s) {
+  const k = chiave(s.esercizioGiorno.id, s.numeroSerie, s.lato || null)
+  if (doppioTocco(k)) return
+  const eraUltima = serie.value.every(x => new Date(x.timestampCompletamento) <= new Date(s.timestampCompletamento))
+  annullaSerie(allenamento.value.id, s)
+  bozze[k] = { rip: s.ripetizioniEffettuate, car: s.caricoEffettivo, toccato: true }
+  if (eraUltima) ferma()
+}
+
+function adottaNumero(creato) {
+  if (ripristinatoPer === allenamento.value.id) ripristinatoPer = creato.id
+  apriAvvicinamento(creato.id)
+  allenamento.value = { ...allenamento.value, ...creato }
+}
+
+ascoltaCoda(({ op, esito, errore: rifiuto, esterna }) => {
+  if (esterna) {
+    if (attiva && !coda.value.length) carica()
+    return
+  }
+  if (op.tipo === 'avvicinamento') return
+  versioneSerie++
+  if (op.tipo === 'extra') versioneExtra++
+  if (op.tipo === 'termina' && esito && !allenamento.value && usaRange.value) caricaConsigli(op.allenamentoId)
+  if (op.allenamentoId !== allenamento.value?.id) return
+  if (op.tipo === 'avvia') return rifiuto ? (chiudi(), carica()) : adottaNumero(esito)
+  if (op.tipo === 'extra') return rifiuto ? risincronizzaExtra() : impostaExtra(esito)
+  if (op.tipo === 'annulla') confermate.value = confermate.value.filter(s => !stessaSerie(s, op))
+  else if (esito && !confermate.value.some(s => s.id === esito.id)) confermate.value = [...confermate.value, esito]
+  if (rifiuto) return risincronizzaSerie()
+  if (esito?.record && serie.value.some(s => s.id === esito.id)) toast(testoRecord(op.nome, esito.record), 'info', 6000)
+})
+
+function riallineaRecupero() {
+  if (allenamento.value && !recuperoSincronizzato()) riallinea(serie.value)
+}
+watch(senzaRete, assente => {
+  if (assente) return
+  riallineaRecupero()
+  if (offline.value && attiva && !allenamento.value) carica()
+})
+window.addEventListener('online', () => {
+  riallineaRecupero()
+  if (offline.value && attiva) carica()
+})
 
 async function termina() {
   const mancano = Math.max(0, serieTotali.value - serie.value.length)
@@ -288,19 +425,11 @@ async function termina() {
     ? (mancano === 1 ? 'Manca 1 serie' : 'Mancano ' + mancano + ' serie') + ". Terminare comunque l'allenamento?"
     : "Confermi di voler terminare l'allenamento?"
   if (!await conferma(testo, { etichetta: 'Termina', pericolo: false })) return
-  const id = allenamento.value.id
-  try {
-    await api(`/allenamenti/${id}/termina`, 'PUT')
-    ferma()
-    allenamento.value = null
-    esercizi.value = []; serie.value = []
-    svuotaAvvicinamento()
-    Object.keys(bozze).forEach(k => delete bozze[k])
-    Object.keys(extra).forEach(k => delete extra[k])
-    await caricaSchede()
-    caricaUltimo()
-    if (usaRange.value) caricaConsigli(id)
-  } catch (e) { errore(e) }
+  const { id, giorno } = allenamento.value
+  registraFine(id, giorno.nome)
+  ferma()
+  chiudi()
+  await carica()
 }
 
 async function caricaConsigli(id) {
@@ -334,6 +463,7 @@ document.addEventListener('visibilitychange', async () => {
   }
   const assente = nascostaDa ? Date.now() - nascostaDa : 0
   nascostaDa = null
+  if (!allenamento.value && offline.value && attiva) return carica()
   if (!allenamento.value || occupato.value) return
   await Promise.all([risincronizzaSerie(), risincronizzaExtra(), caricaAvvicinamento(allenamento.value.id)])
   riallinea(serie.value)
@@ -350,10 +480,18 @@ document.addEventListener('visibilitychange', async () => {
       <p v-if="ultimo" class="dim spiegazione">
         Ultimo allenamento eseguito: <strong>{{ ultimo.giorno.nome }}</strong> · {{ dataIt(ultimo.dataInizio) }}
       </p>
-      <div v-if="!schede.length" class="card vuoto">
+      <p v-if="(offline || senzaRete) && daSpedire" class="conteggio in-coda" role="status">
+        {{ daSpedire === 1 ? '1 allenamento salvato' : `${daSpedire} allenamenti salvati` }} sul telefono: l'invio partirà da solo quando il server torna.
+      </p>
+      <div v-if="offline" class="card vuoto">
+        <p>{{ schede.length ? "Il server non risponde ma puoi allenarti lo stesso: i dati verranno inviati appena tornerà online."
+                            : "Il server non risponde e su questo telefono non c'è ancora una copia delle schede." }}</p>
+        <button class="btn btn-ghost" @click="carica">Riprova</button>
+      </div>
+      <div v-if="!schede.length && !offline" class="card vuoto">
         Non hai ancora nessuna scheda. <RouterLink to="/schede">Crea la prima scheda</RouterLink>
       </div>
-      <div v-else class="card">
+      <div v-else-if="schede.length" class="card">
         <label class="campo">
           <span>Scheda</span>
           <select v-model="schedaId">
@@ -378,6 +516,7 @@ document.addEventListener('visibilitychange', async () => {
         <span :style="{ width: percentuale + '%' }" :class="{ completo: percentuale >= 100 }"></span>
       </div>
       <p class="dim conteggio">{{ serie.length }} di {{ serieTotali }} serie</p>
+      <p v-if="senzaRete && daInviare" class="conteggio in-coda" role="status">Senza connessione · {{ daInviare === 1 ? '1 modifica salvata' : `${daInviare} modifiche salvate` }} sul telefono</p>
       <p v-if="proiezione" class="conteggio proiezione" :class="{ 'proiezione-sfora': proiezione.sfora }">{{ proiezione.testo }}</p>
 
       <RestPanel />
@@ -387,7 +526,7 @@ document.addEventListener('visibilitychange', async () => {
                     :passo-kg="passoKg" :occupato="occupato" :totale="totaleSerie(eg)" :rimovibile="rimovibile(eg)"
                     @spunta="spunta" @annulla="annulla" @aggiungi="aggiungiSerie" @togli="togliSerie" @avvicinamento="avvicinamento" />
 
-      <button id="btn-termina" class="btn btn-pericolo btn-blocco termina" @click="termina">Termina allenamento</button>
+      <button id="btn-termina" class="btn btn-pericolo btn-blocco termina" :disabled="occupato" @click="termina">Termina allenamento</button>
     </template>
     <Modal :aperto="consigli.length > 0" titolo="Consigli per la prossima sessione" @chiudi="consigli = []">
       <ul class="righe">

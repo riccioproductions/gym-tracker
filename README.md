@@ -23,7 +23,7 @@ Diario di allenamento self-hosted: schede, serie, recuperi, storico e progressi.
 ## Funzionalità
 
 - Creare schede divise in giorni ed esercizi
-- Registrare serie, ripetizioni e peso durante l'allenamento
+- Registrare serie, ripetizioni e peso durante l'allenamento, anche con il server spento
 - Ricevere una notifica alla fine del recupero, anche a schermo spento
 - Gestire esercizi unilaterali e serie di avvicinamento
 - Ricevere suggerimenti sul carico in base al rep range
