@@ -18,6 +18,7 @@ mod record;
 mod recupero;
 mod schede;
 mod sicurezza;
+mod sintesi;
 mod stato;
 mod storico;
 mod suggerimenti;
