@@ -77,12 +77,40 @@ export async function disattivaPush() {
   } catch { /* non bloccante */ }
 }
 
-// Ogni istanza dell'app (icona sulla Home, Safari, ecc.) ha la propria sottoscrizione: il server notifica
-// SOLO quella che ha avviato il recupero, così due istanze aperte non suonano entrambe.
-/** Il server invierà la notifica tra `secondi` (sostituisce un eventuale invio già programmato da questo dispositivo). */
-export function programmaRecupero(secondi) {
-  if (pushAttivo.value) api('/push/recupero', 'POST', { secondi, endpoint: ls.get(K_ENDPOINT, null) }).catch(() => {})
+const ATTESE_TENTATIVI_MS = [1000, 3000]
+const istanza = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+let ultimoNumero = 0
+let confermato = 0
+
+export const versioneRecupero = () => ultimoNumero
+export const recuperoSincronizzato = () => confermato === ultimoNumero
+const endpointAttivo = () => (pushAttivo.value && ls.get('gt_notifica', true) ? ls.get(K_ENDPOINT, null) : null)
+
+async function inviaRecupero(metodo, creaCorpo) {
+  const numero = ++ultimoNumero
+  for (let i = 0; numero === ultimoNumero; i++) {
+    const corpo = creaCorpo()
+    if (!corpo) return
+    try {
+      await api('/push/recupero', metodo, { ...corpo, endpoint: endpointAttivo(), istanza, numero }, 6000, { keepalive: true })
+      confermato = Math.max(confermato, numero)
+      return
+    } catch (e) {
+      if (!e.rete || i >= ATTESE_TENTATIVI_MS.length) return
+    }
+    await new Promise(r => setTimeout(r, ATTESE_TENTATIVI_MS[i]))
+  }
 }
-export function annullaRecupero() {
-  if (pushAttivo.value) api('/push/recupero', 'DELETE', { endpoint: ls.get(K_ENDPOINT, null) }).catch(() => {})
+
+export function programmaRecupero(fine, totale) {
+  return inviaRecupero('POST', () => {
+    const mancano = fine - Date.now()
+    return mancano > 0 ? { secondi: Math.max(1, Math.round(mancano / 1000)), totale } : null
+  })
 }
+
+export const annullaRecupero = () => inviaRecupero('DELETE', () => ({}))
+
+export const riprendiRecupero = () => api('/push/recupero/stato', 'POST', { endpoint: endpointAttivo() }, 6000)
+
+export const provaRecupero = () => api('/push/prova', 'POST', { endpoint: endpointAttivo() })

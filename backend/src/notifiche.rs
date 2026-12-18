@@ -1,6 +1,7 @@
 use crate::config::Config;
 use crate::errore::{ErroreApi, Risultato};
 use crate::estrattori::Json;
+use crate::recupero::{Comando, Registro, Stato};
 use crate::sicurezza::UtenteAutenticato;
 use crate::stato::StatoApp;
 use crate::validazione::{intero, testo};
@@ -24,15 +25,14 @@ use serde_json::json;
 use sha2::Sha256;
 use sqlx::{FromRow, MySqlPool};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::task::AbortHandle;
 
 const HOST_AMMESSI: [&str; 4] =
     ["fcm.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com"];
 const PAYLOAD: &str = r#"{"titolo":"Recupero terminato","corpo":"Puoi iniziare la serie successiva."}"#;
-const TUTTI: &str = "*";
+const ATTESA_PROVA: Duration = Duration::from_secs(10);
 const TTL: u32 = 2_419_200;
 const DIMENSIONE_RECORD: u32 = 4096;
 
@@ -47,8 +47,8 @@ pub struct ServizioNotifiche {
     vapid: Option<Vapid>,
     db: MySqlPool,
     client: reqwest::Client,
-    programmati: Mutex<HashMap<String, (u64, AbortHandle)>>,
-    generazione: AtomicU64,
+    recuperi: Mutex<Registro>,
+    prove: Mutex<HashMap<i64, AbortHandle>>,
 }
 
 fn decodifica(testo: &str) -> Option<Vec<u8>> {
@@ -90,51 +90,44 @@ impl ServizioNotifiche {
             vapid,
             db,
             client: reqwest::Client::builder().timeout(Duration::from_secs(30)).build()?,
-            programmati: Mutex::new(HashMap::new()),
-            generazione: AtomicU64::new(0),
+            recuperi: Mutex::default(),
+            prove: Mutex::default(),
         })
     }
 
-    pub fn programma(self: &Arc<Self>, utente_id: i64, secondi: i32, endpoint: Option<String>) {
-        if self.vapid.is_none() {
-            return;
-        }
-        self.annulla(utente_id, endpoint.as_deref());
-        let attesa = Duration::from_secs(secondi.clamp(1, 1800) as u64);
-        let chiave = chiave(utente_id, endpoint.as_deref());
-        let generazione = self.generazione.fetch_add(1, Ordering::Relaxed);
+    fn programma(self: &Arc<Self>, utente_id: i64, secondi: i32, totale: Option<i32>, comando: Comando) {
+        let secondi = secondi.clamp(1, 1800);
+        let totale = totale.unwrap_or(secondi).clamp(secondi, 3600);
+        let durata = Duration::from_secs(secondi as u64);
+        let mut recuperi = self.recuperi.lock().unwrap();
+        let Some(generazione) = recuperi.avvia(utente_id, Instant::now(), durata, totale, comando) else { return };
         let servizio = Arc::clone(self);
-        let mut programmati = self.programmati.lock().unwrap();
-        let chiave_task = chiave.clone();
         let compito = tokio::spawn(async move {
-            tokio::time::sleep(attesa).await;
-            {
-                let mut programmati = servizio.programmati.lock().unwrap();
-                if programmati.get(&chiave_task).is_some_and(|(g, _)| *g == generazione) {
-                    programmati.remove(&chiave_task);
-                }
+            tokio::time::sleep(durata).await;
+            let endpoint = servizio.recuperi.lock().unwrap().concludi(utente_id, generazione);
+            if endpoint.is_some() {
+                servizio.invia(utente_id, endpoint.as_deref()).await;
             }
+        });
+        recuperi.associa(utente_id, generazione, compito.abort_handle());
+    }
+
+    fn programma_prova(self: &Arc<Self>, utente_id: i64, endpoint: Option<String>) {
+        let servizio = Arc::clone(self);
+        let compito = tokio::spawn(async move {
+            tokio::time::sleep(ATTESA_PROVA).await;
             servizio.invia(utente_id, endpoint.as_deref()).await;
         });
-        programmati.insert(chiave, (generazione, compito.abort_handle()));
-    }
-
-    pub fn annulla(&self, utente_id: i64, endpoint: Option<&str>) {
-        if let Some((_, compito)) = self.programmati.lock().unwrap().remove(&chiave(utente_id, endpoint)) {
-            compito.abort();
+        if let Some(precedente) = self.prove.lock().unwrap().insert(utente_id, compito.abort_handle()) {
+            precedente.abort();
         }
     }
 
-    pub fn annulla_tutti(&self, utente_id: i64) {
-        let prefisso = format!("{utente_id}|");
-        self.programmati.lock().unwrap().retain(|k, (_, compito)| {
-            if k.starts_with(&prefisso) {
-                compito.abort();
-                false
-            } else {
-                true
-            }
-        });
+    pub fn dimentica(&self, utente_id: i64) {
+        self.recuperi.lock().unwrap().dimentica(utente_id);
+        if let Some(prova) = self.prove.lock().unwrap().remove(&utente_id) {
+            prova.abort();
+        }
     }
 
     async fn invia(&self, utente_id: i64, endpoint: Option<&str>) {
@@ -152,12 +145,7 @@ impl ServizioNotifiche {
                 return;
             }
         };
-        let mirate: Vec<&Sottoscrizione> = match endpoint.filter(|e| !e.trim().is_empty()) {
-            Some(e) => tutte.iter().filter(|s| s.endpoint == e).collect(),
-            None => Vec::new(),
-        };
-        let destinatari: Vec<&Sottoscrizione> = if mirate.is_empty() { tutte.iter().collect() } else { mirate };
-        for s in destinatari {
+        for s in destinatari(&tutte, endpoint) {
             match self.invia_a(vapid, s).await {
                 Ok(stato) => {
                     tracing::info!("Push inviata (utente {utente_id}): risposta del servizio {stato}");
@@ -195,11 +183,15 @@ impl ServizioNotifiche {
     }
 }
 
-fn chiave(utente_id: i64, endpoint: Option<&str>) -> String {
-    match endpoint.filter(|e| !e.trim().is_empty()) {
-        Some(e) => format!("{utente_id}|{e}"),
-        None => format!("{utente_id}|{TUTTI}"),
+fn destinatari<'a>(tutte: &'a [Sottoscrizione], endpoint: Option<&str>) -> Vec<&'a Sottoscrizione> {
+    match endpoint {
+        Some(e) => tutte.iter().find(|s| s.endpoint == e).or(tutte.last()).into_iter().collect(),
+        None => tutte.iter().collect(),
     }
+}
+
+fn breve(valore: Option<String>, massimo: usize) -> Option<String> {
+    valore.filter(|v| !v.trim().is_empty() && v.len() <= massimo)
 }
 
 fn cifra(payload: &[u8], ua_pubblica: &[u8], auth: &[u8], segreta: &SecretKey, salt: [u8; 16]) -> Result<Vec<u8>, String> {
@@ -322,6 +314,16 @@ struct CorpoSottoscrizione {
 struct Dispositivo {
     #[serde(deserialize_with = "testo")]
     endpoint: Option<String>,
+    #[serde(deserialize_with = "testo")]
+    istanza: Option<String>,
+    #[serde(deserialize_with = "intero")]
+    numero: Option<i64>,
+}
+
+impl From<Dispositivo> for Comando {
+    fn from(d: Dispositivo) -> Self {
+        Self { istanza: breve(d.istanza, 64), numero: d.numero, endpoint: breve(d.endpoint, 600) }
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -329,8 +331,10 @@ struct Dispositivo {
 struct Recupero {
     #[serde(deserialize_with = "intero")]
     secondi: Option<i32>,
-    #[serde(deserialize_with = "testo")]
-    endpoint: Option<String>,
+    #[serde(deserialize_with = "intero")]
+    totale: Option<i32>,
+    #[serde(flatten)]
+    dispositivo: Dispositivo,
 }
 
 #[derive(Serialize)]
@@ -344,6 +348,7 @@ pub fn router() -> Router<StatoApp> {
         .route("/push/chiave", get(chiave_pubblica))
         .route("/push/sottoscrizione", post(sottoscrivi).delete(rimuovi))
         .route("/push/recupero", post(programma).delete(annulla))
+        .route("/push/recupero/stato", post(riprendi))
         .route("/push/prova", post(prova))
 }
 
@@ -387,42 +392,54 @@ async fn sottoscrivi(
 async fn rimuovi(State(stato): State<StatoApp>, utente: UtenteAutenticato, Json(d): Json<Dispositivo>) -> Risultato<()> {
     if let Some(endpoint) = d.endpoint.filter(|e| !e.trim().is_empty()) {
         sqlx::query("DELETE FROM push_sottoscrizione WHERE endpoint = ? AND utente_id = ?")
-            .bind(endpoint)
+            .bind(&endpoint)
             .bind(utente.id)
             .execute(&stato.db)
             .await?;
+        stato.notifiche.recuperi.lock().unwrap().dissocia(utente.id, &endpoint);
     }
     Ok(())
 }
 
 async fn programma(State(stato): State<StatoApp>, utente: UtenteAutenticato, Json(r): Json<Recupero>) -> Risultato<()> {
     let secondi = r.secondi.ok_or_else(|| ErroreApi::richiesta_non_valida("Dati non validi."))?;
-    stato.notifiche.programma(utente.id, secondi, r.endpoint);
+    stato.notifiche.programma(utente.id, secondi, r.totale, r.dispositivo.into());
     Ok(())
+}
+
+async fn riprendi(State(stato): State<StatoApp>, utente: UtenteAutenticato, Json(d): Json<Dispositivo>) -> Json<Stato> {
+    let endpoint = Comando::from(d).endpoint;
+    Json(stato.notifiche.recuperi.lock().unwrap().riprendi(utente.id, Instant::now(), endpoint))
+}
+
+fn dispositivo_da(corpo: &Bytes) -> Risultato<Dispositivo> {
+    if corpo.iter().all(u8::is_ascii_whitespace) {
+        return Ok(Dispositivo::default());
+    }
+    serde_json::from_slice::<Option<Dispositivo>>(corpo)
+        .map(Option::unwrap_or_default)
+        .map_err(|_| ErroreApi::richiesta_non_valida("Dati non validi."))
 }
 
 async fn annulla(State(stato): State<StatoApp>, utente: UtenteAutenticato, corpo: Bytes) -> Risultato<()> {
-    let dispositivo = if corpo.iter().all(u8::is_ascii_whitespace) {
-        None
-    } else {
-        serde_json::from_slice::<Option<Dispositivo>>(&corpo)
-            .map_err(|_| ErroreApi::richiesta_non_valida("Dati non validi."))?
-    };
-    match dispositivo.and_then(|d| d.endpoint).filter(|e| !e.trim().is_empty()) {
-        Some(endpoint) => stato.notifiche.annulla(utente.id, Some(&endpoint)),
-        None => stato.notifiche.annulla_tutti(utente.id),
-    }
+    let comando = dispositivo_da(&corpo)?.into();
+    stato.notifiche.recuperi.lock().unwrap().ferma(utente.id, comando);
     Ok(())
 }
 
-async fn prova(State(stato): State<StatoApp>, utente: UtenteAutenticato) -> Risultato<Json<Diagnostica>> {
+async fn prova(
+    State(stato): State<StatoApp>,
+    utente: UtenteAutenticato,
+    corpo: Bytes,
+) -> Risultato<Json<Diagnostica>> {
+    let endpoint = Comando::from(dispositivo_da(&corpo)?).endpoint;
     let dispositivi = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM push_sottoscrizione WHERE utente_id = ?")
         .bind(utente.id)
         .fetch_one(&stato.db)
         .await?;
     let configurato = stato.notifiche.vapid.is_some();
     if configurato && dispositivi > 0 {
-        stato.notifiche.programma(utente.id, 10, None);
+        stato.notifiche.programma_prova(utente.id, endpoint);
     }
     Ok(Json(Diagnostica { configurato, dispositivi }))
 }
@@ -494,9 +511,31 @@ mod test {
     }
 
     #[test]
-    fn chiavi_di_programmazione() {
-        assert_eq!(chiave(3, None), "3|*");
-        assert_eq!(chiave(3, Some("  ")), "3|*");
-        assert_eq!(chiave(3, Some("https://x")), "3|https://x");
+    fn una_sola_istanza_riceve_l_avviso() {
+        let sottoscrizione = |id, endpoint: &str| Sottoscrizione {
+            id,
+            endpoint: endpoint.into(),
+            p256dh: String::new(),
+            auth: String::new(),
+        };
+        let tutte = [sottoscrizione(1, "https://a"), sottoscrizione(2, "https://b"), sottoscrizione(3, "https://c")];
+        let scelte = |e: Option<&str>| destinatari(&tutte, e).iter().map(|s| s.id).collect::<Vec<_>>();
+        assert_eq!(scelte(Some("https://a")), [1]);
+        assert_eq!(scelte(Some("https://scaduta")), [3]);
+        assert_eq!(scelte(None), [1, 2, 3]);
+        assert!(destinatari(&[], Some("https://a")).is_empty());
+    }
+
+    #[test]
+    fn corpo_del_recupero() {
+        let r: Recupero =
+            serde_json::from_str(r#"{"secondi":60,"totale":180,"endpoint":"https://a","istanza":"x","numero":3}"#).unwrap();
+        assert_eq!((r.secondi, r.totale), (Some(60), Some(180)));
+        let c = Comando::from(r.dispositivo);
+        assert_eq!((c.istanza.as_deref(), c.numero, c.endpoint.as_deref()), (Some("x"), Some(3), Some("https://a")));
+        let precedente: Recupero = serde_json::from_str(r#"{"secondi":60,"endpoint":null}"#).unwrap();
+        assert!(precedente.totale.is_none() && precedente.dispositivo.numero.is_none());
+        assert!(dispositivo_da(&Bytes::from_static(b" ")).unwrap().endpoint.is_none());
+        assert!(dispositivo_da(&Bytes::from_static(b"[")).is_err());
     }
 }

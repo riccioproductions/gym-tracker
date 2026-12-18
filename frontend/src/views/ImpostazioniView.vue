@@ -9,7 +9,7 @@ import { toast, errore, conferma } from '../composables/useUi'
 import Modal from '../components/Modal.vue'
 import Stepper from '../components/Stepper.vue'
 
-import { attivaPush, disattivaPush, pushAttivo, serveInstallazione, errorepush } from '../composables/usePush'
+import { provaRecupero, attivaPush, disattivaPush, pushAttivo, serveInstallazione, errorepush } from '../composables/usePush'
 
 const formatta = p => String(p).replace('.', ',')
 
@@ -35,7 +35,7 @@ onActivated(caricaAccount)
 // Diagnostica: dice cosa non va, oppure invia una notifica di prova tra 10 secondi (da provare a schermo bloccato)
 async function provaPush() {
   try {
-    const r = await api('/push/prova', 'POST')
+    const r = await provaRecupero()
     if (!r.configurato) toast('Il server non ha le chiavi push configurate.', 'errore', 8000)
     else if (!r.dispositivi) toast('Nessun dispositivo registrato: spegni e riaccendi la notifica di sistema.', 'errore', 8000)
     else toast('Tutto ok: blocca lo schermo, la notifica arriva tra 10 secondi.', 'info', 8000)

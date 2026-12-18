@@ -4,13 +4,14 @@ const BASE = import.meta.env.VITE_API_BASE || '/api'
 const TIMEOUT_MS = 15000
 const STATI_PROXY = [502, 503, 504]
 
-async function richiesta(percorso, metodo, corpo, timeoutMs) {
+async function richiesta(percorso, metodo, corpo, timeoutMs, opzioni) {
   let risposta
   let testo
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
     risposta = await fetch(BASE + percorso, {
+      ...opzioni,
       method: metodo,
       signal: ctrl.signal,
       headers: {
@@ -41,11 +42,11 @@ async function richiesta(percorso, metodo, corpo, timeoutMs) {
   return dati
 }
 
-export async function api(percorso, metodo = 'GET', corpo = null, timeoutMs = TIMEOUT_MS) {
+export async function api(percorso, metodo = 'GET', corpo = null, timeoutMs = TIMEOUT_MS, opzioni = {}) {
   const tentativi = metodo === 'GET' ? 2 : 1
   for (let i = 1; ; i++) {
     try {
-      return await richiesta(percorso, metodo, corpo, i === 1 && tentativi > 1 ? 6000 : timeoutMs)
+      return await richiesta(percorso, metodo, corpo, i === 1 && tentativi > 1 ? 6000 : timeoutMs, opzioni)
     } catch (e) {
       if (!e.rete || i >= tentativi) throw e
     }

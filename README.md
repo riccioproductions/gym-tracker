@@ -150,9 +150,9 @@ npm ci
 npm run dev
 ```
 
-Eseguire i test del backend:
+Eseguire i test:
 
 ```bash
-cd gym-tracker/backend
-cargo test
+cd gym-tracker/backend && cargo test
+cd gym-tracker/frontend && npm test
 ```

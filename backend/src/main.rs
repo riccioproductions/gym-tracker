@@ -14,6 +14,7 @@ mod modello;
 mod notifiche;
 mod pagina;
 mod peso;
+mod recupero;
 mod schede;
 mod sicurezza;
 mod stato;
