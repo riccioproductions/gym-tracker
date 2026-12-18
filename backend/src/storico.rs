@@ -2,6 +2,7 @@ use crate::allenamenti::{self, RigaAllenamento, SELEZIONE_ALLENAMENTO};
 use crate::errore::{ErroreApi, Risultato};
 use crate::estrattori::{Json, Path, Query};
 use crate::modello::data_ora;
+use crate::record::{self, Primato};
 use crate::sicurezza::UtenteAutenticato;
 use crate::stato::StatoApp;
 use axum::extract::State;
@@ -71,12 +72,14 @@ struct PuntoAndamento {
     data: Option<NaiveDateTime>,
     carico_massimo: f64,
     ripetizioni: i32,
+    massimale: Option<f64>,
 }
 
 #[derive(Serialize)]
 struct Andamento {
     nome: String,
     punti: Vec<PuntoAndamento>,
+    record: Option<Primato>,
 }
 
 struct UltimaVolta(Vec<(i64, Vec<SerieVista>)>);
@@ -441,14 +444,17 @@ async fn andamento(
                 .filter(|s| s.esercizio_giorno_id == eg_id && s.esercizio_id == esercizio_id)
                 .cloned()
                 .collect();
-            riepilogo(&compatta(&mie)).get(&eg_id).map(|r| PuntoAndamento {
+            let compattate = compatta(&mie);
+            riepilogo(&compattate).get(&eg_id).map(|r| PuntoAndamento {
                 data: a.data_inizio,
                 carico_massimo: r.carico_massimo,
                 ripetizioni: r.totale_ripetizioni,
+                massimale: record::massimale(compattate.iter().map(|s| (s.carico_effettivo, s.ripetizioni_effettuate))),
             })
         })
         .collect();
-    Ok(Json(Andamento { nome, punti }))
+    let record = record::dell_esercizio(&mut conn, utente.id, esercizio_id).await?;
+    Ok(Json(Andamento { nome, punti, record }))
 }
 
 #[cfg(test)]

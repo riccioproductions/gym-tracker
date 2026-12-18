@@ -1,6 +1,7 @@
 use crate::errore::{ErroreApi, Risultato};
 use crate::estrattori::{Json, Path, Query};
 use crate::modello::{adesso, data_ora};
+use crate::record::{self, NuovoRecord};
 use crate::schede::trova_giorno;
 use crate::sicurezza::UtenteAutenticato;
 use crate::stato::StatoApp;
@@ -67,6 +68,13 @@ pub struct SerieDto {
     pub carico_effettivo: Option<f64>,
     #[serde(serialize_with = "data_ora::serialize")]
     pub timestamp_completamento: Option<NaiveDateTime>,
+}
+
+#[derive(Serialize)]
+struct SerieRegistrata {
+    #[serde(flatten)]
+    serie: SerieDto,
+    record: Option<NuovoRecord>,
 }
 
 #[derive(FromRow)]
@@ -333,7 +341,7 @@ async fn registra_serie(
     utente: UtenteAutenticato,
     Path(id): Path<i64>,
     Json(corpo): Json<NuovaSerie>,
-) -> Risultato<Json<SerieDto>> {
+) -> Risultato<Json<SerieRegistrata>> {
     let (Some(esercizio_giorno_id), Some(numero_serie), Some(ripetizioni)) =
         (corpo.esercizio_giorno_id, corpo.numero_serie, corpo.ripetizioni_effettuate)
     else {
@@ -375,9 +383,10 @@ async fn registra_serie(
         .await?
         .last_insert_id() as i64,
     };
-    let esito = serie_per_id(&mut tx, serie_id).await?;
+    let serie = serie_per_id(&mut tx, serie_id).await?;
+    let record = record::della_serie(&mut tx, utente.id, eg.esercizio_id, serie_id).await?;
     tx.commit().await?;
-    Ok(Json(esito))
+    Ok(Json(SerieRegistrata { serie, record }))
 }
 
 async fn modifica_serie(
