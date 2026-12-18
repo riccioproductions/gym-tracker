@@ -31,6 +31,7 @@ let ripristinatoPer = null
 let attiva = false
 
 let versioneSerie = 0
+let versioneExtra = 0
 
 const lati = eg => (eg.unilaterale ? ['SX', 'DX'] : [null])
 const chiave = (egId, n, lato) => `${egId}_${n}${lato ? '_' + lato : ''}`
@@ -84,6 +85,7 @@ async function avvicinamento(eg, indice) {
 }
 
 function impostaExtra(mappa) {
+  versioneExtra++
   Object.keys(extra).forEach(k => delete extra[k])
   Object.assign(extra, mappa || {})
 }
@@ -100,6 +102,7 @@ function creaBozze(e) {
 }
 
 async function aggiungiSerie(eg) {
+  versioneExtra++
   occupato.value = true
   try {
     impostaExtra(await api(`/allenamenti/${allenamento.value.id}/serie-extra/${eg.id}`, 'POST'))
@@ -107,6 +110,7 @@ async function aggiungiSerie(eg) {
   } catch (e) { errore(e) } finally { occupato.value = false }
 }
 async function togliSerie(eg) {
+  versioneExtra++
   const n = totaleSerie(eg)
   try {
     impostaExtra(await api(`/allenamenti/${allenamento.value.id}/serie-extra/${eg.id}`, 'DELETE'))
@@ -194,6 +198,17 @@ async function risincronizzaSerie() {
     const se = await api(`/allenamenti/${allenamento.value.id}/serie`)
     if (versione === versioneSerie) serie.value = se
   } catch { /* resta lo stato attuale */ }
+}
+
+async function risincronizzaExtra() {
+  if (!allenamento.value) return
+  const versione = versioneExtra
+  try {
+    const { serieExtra } = await api(`/allenamenti/${allenamento.value.id}`)
+    if (versione !== versioneExtra) return
+    impostaExtra(serieExtra)
+    esercizi.value.forEach(creaBozze)
+  } catch { return }
 }
 
 async function avvia() {
@@ -318,7 +333,7 @@ document.addEventListener('visibilitychange', async () => {
   const assente = nascostaDa ? Date.now() - nascostaDa : 0
   nascostaDa = null
   if (!allenamento.value || occupato.value) return
-  await Promise.all([risincronizzaSerie(), caricaAvvicinamento(allenamento.value.id)])
+  await Promise.all([risincronizzaSerie(), risincronizzaExtra(), caricaAvvicinamento(allenamento.value.id)])
   riallinea(serie.value)
   if (attiva && assente > SOGLIA_ASSENZA_MS) vaiAlCorrente()
 })
