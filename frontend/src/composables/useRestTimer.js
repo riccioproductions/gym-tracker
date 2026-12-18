@@ -1,7 +1,7 @@
 import { ref, computed, watch } from 'vue'
 import { now } from './useNow'
 import { ls } from '../utils'
-import { pushAttivo, programmaRecupero, annullaRecupero } from './usePush'
+import { pushAttivo, programmaRecupero, annullaRecupero, riprendiRecupero, recuperoSincronizzato, versioneRecupero } from './usePush'
 
 const K_DURATA = 'gt_recupero_durata'
 const K_FINE = 'gt_recupero_fine'
@@ -41,11 +41,11 @@ watch(autoAvvio, v => ls.set(K_AUTO, v))
 watch(allarmeAttivo, v => ls.set('gt_allarme_app', v))
 watch(notificaAttiva, v => ls.set('gt_notifica', v))
 
-// Notifica push dal server (arriva anche a schermo spento): va riallineata a ogni cambio del recupero
-function sincronizzaPush() {
-  if (!pushAttivo.value || !notificaAttiva.value) return
-  if (fine.value === null) return annullaRecupero()
-  programmaRecupero(Math.max(1, Math.round((fine.value - Date.now()) / 1000)))
+function salvaFine() { ls.set(K_FINE, { fine: fine.value ?? 0, totale: totale.value }) }
+
+function comunica() {
+  if (fine.value === null) annullaRecupero()
+  else programmaRecupero(fine.value, totale.value)
 }
 
 export function imposta(secondi) {
@@ -56,21 +56,20 @@ export function impostaUnilaterale(secondi) {
   durataUnilaterale.value = Math.min(900, Math.max(15, secondi))
 }
 
-export function avvia(secondi = durata.value, fineForzata = null) {
+export function avvia(secondi = durata.value) {
   impostaScaduto(null)
   totale.value = secondi
-  fine.value = fineForzata ?? Date.now() + secondi * 1000
+  fine.value = Date.now() + secondi * 1000
   appenaFinito.value = false
-  ls.set(K_FINE, { fine: fine.value, totale: totale.value })
-  sincronizzaPush()
+  salvaFine()
+  comunica()
 }
 
 export function ferma() {
   impostaScaduto(null)
-  const eraAttivo = fine.value !== null
   fine.value = null
-  ls.set(K_FINE, { fine: 0, stop: Date.now() })
-  if (eraAttivo) sincronizzaPush() // annulla l'invio programmato
+  salvaFine()
+  comunica()
 }
 
 /** Aggiusta il recupero in corso (+/- scaglioni da 15s). */
@@ -80,30 +79,53 @@ export function regola(delta) {
   if (nuovaFine <= Date.now() + 1000) return ferma()
   fine.value = nuovaFine
   totale.value = Math.max(15, totale.value + delta)
-  ls.set(K_FINE, { fine: fine.value, totale: totale.value })
-  sincronizzaPush()
+  salvaFine()
+  comunica()
 }
 
-/** Dopo un refresh/riapertura: riprende il recupero ancora attivo o il ritardo in corso. */
-export function ripristina(serie, completo = false) {
+const MARGINE_RETE = 2000
+
+function adottaAttivo(nuovaFine, nuovoTotale) {
+  const appenaScaduto = scadutoDa.value !== null && Math.abs(nuovaFine - scadutoDa.value) < MARGINE_RETE
+  if (appenaScaduto) return
+  impostaScaduto(null)
+  appenaFinito.value = false
+  if (fine.value === null || Math.abs(nuovaFine - fine.value) > MARGINE_RETE) fine.value = nuovaFine
+  totale.value = nuovoTotale
+  salvaFine()
+}
+
+function adottaScaduto(scadenza, serie) {
+  const ultimaSerie = Math.max(0, ...serie.map(s => new Date(s.timestampCompletamento).getTime() || 0))
+  const valido = ultimaSerie <= scadenza && Date.now() - scadenza < FINESTRA_RITARDO
+  fine.value = null
+  impostaScaduto(valido ? scadenza : null)
+}
+
+function usaStatoLocale(serie) {
   const salvato = ls.get(K_FINE, null)
-  let ripresa = salvato && salvato.fine > Date.now() ? salvato : null
-  if (completo) impostaScaduto(null)
-  if (!ripresa && serie?.length) {
-    const stop = salvato?.stop ?? 0
-    const ultimaSerie = serie.reduce((a, b) => (new Date(b.timestampCompletamento) > new Date(a.timestampCompletamento) ? b : a))
-    const ultima = new Date(ultimaSerie.timestampCompletamento).getTime()
-    const dur = ultimaSerie.lato ? durataUnilaterale.value : durata.value
-    const t = ultima + dur * 1000
-    if (scadutoDa.value && ultima > scadutoDa.value) impostaScaduto(null) // serie già registrata dopo la fine del recupero
-    const inizioSalvato = salvato?.fine > 0 ? salvato.fine - (salvato.totale || 0) * 1000 : 0
-    const scadutoSalvato = salvato?.fine > 0 && inizioSalvato >= ultima - 2000
-    if (scadutoSalvato) {
-      if (!completo && scadutoDa.value === null && Date.now() - salvato.fine < FINESTRA_RITARDO) impostaScaduto(salvato.fine)
-    } else if (ultima > stop && t > Date.now()) ripresa = { fine: t, totale: dur }
-    else if (!completo && ultima > stop && scadutoDa.value === null && Date.now() - t < FINESTRA_RITARDO) impostaScaduto(t)
+  if (!salvato?.fine) return
+  if (salvato.fine <= Date.now()) return adottaScaduto(salvato.fine, serie)
+  fine.value = salvato.fine
+  totale.value = salvato.totale || durata.value
+  impostaScaduto(null)
+  comunica()
+}
+
+export async function riallinea(serie = []) {
+  if (!recuperoSincronizzato()) return comunica()
+  const versione = versioneRecupero()
+  let remoto = null
+  try { remoto = await riprendiRecupero() } catch { remoto = null }
+  if (versione !== versioneRecupero()) return
+  if (remoto?.stato === 'attivo') return adottaAttivo(Date.now() + remoto.millisecondi, remoto.totale)
+  if (remoto?.stato === 'scaduto') return adottaScaduto(Date.now() - remoto.millisecondi, serie)
+  if (remoto?.stato === 'fermo') {
+    fine.value = null
+    impostaScaduto(null)
+    return salvaFine()
   }
-  if (ripresa) avvia(ripresa.totale, ripresa.fine)
+  usaStatoLocale(serie)
 }
 
 export function chiudiFinito() { appenaFinito.value = false }
@@ -183,15 +205,14 @@ function finito() {
   const finita = fine.value // orario reale di fine, anche se il tab era sospeso
   const scadutoInBackground = Date.now() - finita > 5000 // l'app era sospesa: scopre la scadenza solo alla riapertura
   const nascosta = document.hidden // schermo bloccato o app in secondo piano proprio ora
-  ferma()
+  const avvisaIlServer = pushAttivo.value && notificaAttiva.value && recuperoSincronizzato()
+  fine.value = null
   impostaScaduto(finita)
-  // Con la push attiva, se l'app non è in primo piano l'avviso lo dà solo la push del server:
-  // niente popup/suono/notifica locale, altrimenti alla riapertura l'avviso si ripete.
-  if ((scadutoInBackground || nascosta) && pushAttivo.value && notificaAttiva.value) return
+  // Se l'app non è in primo piano l'avviso lo dà solo la push del server: niente popup o suono alla riapertura.
+  if ((scadutoInBackground || nascosta) && avvisaIlServer) return
   appenaFinito.value = true
-  if (scadutoInBackground) return // niente notifica locale: l'utente sta già guardando l'app
+  if (scadutoInBackground || avvisaIlServer) return
   try {
-    // Notifica di sistema sempre, anche con l'app in primo piano (oltre al popup)
     if (notificaAttiva.value && 'Notification' in window && Notification.permission === 'granted') {
       notificaLocale().catch(() => {})
     }

@@ -2,7 +2,7 @@
 import { ref, reactive, computed, watch, nextTick, onActivated, onDeactivated } from 'vue'
 import { api } from '../api'
 import { now } from '../composables/useNow'
-import { ferma, avvia as avviaRecupero, autoAvvio, ripristina, notificaAttiva, durataUnilaterale, durata as recuperoPredefinito } from '../composables/useRestTimer'
+import { ferma, avvia as avviaRecupero, autoAvvio, riallinea, notificaAttiva, durataUnilaterale, durata as recuperoPredefinito } from '../composables/useRestTimer'
 import { attivaPush, assicuraPush, pushAttivo } from '../composables/usePush'
 import { toast, errore, conferma } from '../composables/useUi'
 import { ls, hhmmss, dataIt } from '../utils'
@@ -139,7 +139,7 @@ async function carica() {
       caricaAvv()
       await caricaEsercizi()
       caricaUltima()
-      if (ripristinatoPer !== inCorso.id) { ripristina(serie.value); ripristinatoPer = inCorso.id }
+      if (ripristinatoPer !== inCorso.id) { riallinea(serie.value); ripristinatoPer = inCorso.id }
       assicuraPush()
     } else {
       allenamento.value = null
@@ -325,6 +325,7 @@ document.addEventListener('visibilitychange', async () => {
   nascostaDa = null
   if (!allenamento.value || occupato.value) return
   await risincronizzaSerie()
+  riallinea(serie.value)
   if (attiva && assente > SOGLIA_ASSENZA_MS) vaiAlCorrente()
 })
 </script>
