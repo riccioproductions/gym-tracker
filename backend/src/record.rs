@@ -127,6 +127,34 @@ fn migliore(prove: &[Prova]) -> Option<Primato> {
     })
 }
 
+fn batte_i_precedenti(prove: &[Prova], allenamento_id: i64) -> bool {
+    let (nuove, altre): (Vec<&Prova>, Vec<&Prova>) = prove.iter().partition(|p| p.allenamento_id == allenamento_id);
+    let carico = |lista: &[&Prova]| lista.iter().map(|p| p.carico).reduce(f64::max);
+    let stimato = |lista: &[&Prova]| massimale(lista.iter().map(|p| (Some(p.carico), Some(p.ripetizioni))));
+    let supera = |nuovo: Option<f64>, vecchio: Option<f64>| matches!((nuovo, vecchio), (Some(n), Some(v)) if n > v + TOLLERANZA);
+    supera(carico(&nuove), carico(&altre)) || supera(stimato(&nuove), stimato(&altre))
+}
+
+pub async fn nell_allenamento(
+    conn: &mut MySqlConnection,
+    utente_id: i64,
+    allenamento_id: i64,
+) -> Result<usize, sqlx::Error> {
+    let esercizi = sqlx::query_scalar::<_, i64>(
+        "SELECT DISTINCT COALESCE(s.esercizio_id, eg.esercizio_id) FROM serie_eseguita s \
+         JOIN esercizio_giorno eg ON eg.id = s.esercizio_giorno_id WHERE s.allenamento_id = ?",
+    )
+    .bind(allenamento_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut totale = 0;
+    for esercizio in esercizi {
+        let prove = prove(&righe(conn, utente_id, esercizio).await?);
+        totale += usize::from(batte_i_precedenti(&prove, allenamento_id));
+    }
+    Ok(totale)
+}
+
 async fn righe(conn: &mut MySqlConnection, utente_id: i64, esercizio_id: i64) -> Result<Vec<Riga>, sqlx::Error> {
     sqlx::query_as::<_, Riga>(
         "SELECT s.id, s.allenamento_id, s.esercizio_giorno_id, s.numero_serie, s.lato, \
@@ -218,6 +246,14 @@ mod test {
         let p = migliore(&prove(&serie)).unwrap();
         assert_eq!((p.carico, p.ripetizioni, p.massimale), (70.0, 3, Some(77.0)));
         assert_eq!(migliore(&prove(&[riga(1, 1, None, 10, 0.0)])), None);
+    }
+
+    #[test]
+    fn record_di_un_intero_allenamento() {
+        let serie = [riga(1, 1, None, 8, 60.0), riga(2, 2, None, 8, 62.5), riga(3, 2, None, 8, 62.5), riga(4, 3, None, 8, 62.5)];
+        assert!(batte_i_precedenti(&prove(&serie[..3]), 2));
+        assert!(!batte_i_precedenti(&prove(&serie), 3));
+        assert!(!batte_i_precedenti(&prove(&serie[..1]), 1));
     }
 
     #[test]

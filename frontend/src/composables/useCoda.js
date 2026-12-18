@@ -102,8 +102,8 @@ export function registraAvvio(codice, giorno) {
   return allenamentoId
 }
 
-export function registraFine(allenamentoId, nome) {
-  aggiungi(coda.value, { tipo: 'termina', allenamentoId, nome })
+export function registraFine(allenamentoId, riassunto) {
+  aggiungi(coda.value, { tipo: 'termina', allenamentoId, nome: riassunto.nome, riassunto })
 }
 
 const tocchi = new Map()

@@ -8,7 +8,8 @@ import { avvFatte, avvConfermate, apriAvvicinamento, caricaAvvicinamento, cambia
 import { coda, senzaRete, applicaSerie, applicaExtra, stessaSerie, registraSerie, annullaSerie, registraExtra, registraAvvio, registraFine, nuovoCodice, soloSulTelefono, svuotaCoda, ascoltaCoda, doppioTocco } from '../composables/useCoda'
 import { K_COPIA, K_SCHEDE } from '../composables/useAuth'
 import { toast, errore, conferma } from '../composables/useUi'
-import { ls, hhmmss, dataIt } from '../utils'
+import { ls, hhmmss, dataIt, durataIt } from '../utils'
+import { ordinati, trovaProssimo, settimana } from '../prossimo'
 import { testoRecord } from '../record'
 import { passoKg, usaRange, incrementoKg, applicaSuggerimenti, durataObiettivo } from '../composables/useSettings'
 import ExerciseCard from '../components/ExerciseCard.vue'
@@ -19,7 +20,6 @@ const caricamento = ref(true)
 const occupato = ref(false)
 const allenamento = ref(null)
 const schede = ref([])
-const ordinati = lista => [...(lista ?? [])].sort((a, b) => (a.ordine ?? 0) - (b.ordine ?? 0) || a.id - b.id)
 const giorni = computed(() => ordinati(schede.value.find(s => s.id === schedaId.value)?.giorni))
 const schedaId = ref(ls.get('gt_scheda', ''))
 const giornoId = ref('')
@@ -30,7 +30,8 @@ const offline = ref(false)
 const bozze = reactive({})
 const extraConfermate = ref({})
 const extra = computed(() => applicaExtra(extraConfermate.value, coda.value, allenamento.value?.id))
-const ultimo = ref(null)
+const sintesi = ref(null)
+const sceltaManuale = ref(false)
 const consigli = ref([])
 const consigliPer = ref(null)
 const SIMBOLI = { su: '▲', giu: '▼' }
@@ -52,10 +53,35 @@ const eCompleto = eg => serie.value.filter(s => s.esercizioGiorno.id === eg.id).
 const rimovibile = eg => (extra.value[eg.id] || 0) > 0
   && !serie.value.some(s => s.esercizioGiorno.id === eg.id && s.numeroSerie === totaleSerie(eg))
 
-watch(schedaId, v => {
-  giornoId.value = ''
-  ls.set('gt_scheda', v)
+watch(schedaId, v => ls.set('gt_scheda', v))
+
+const finiti = computed(() => coda.value.filter(op => op.tipo === 'termina' && op.riassunto).map(op => op.riassunto))
+const ultimo = computed(() => [sintesi.value?.ultimo, ...finiti.value].filter(Boolean)
+  .reduce((a, b) => (a && new Date(a.dataInizio) > new Date(b.dataInizio) ? a : b), null))
+const oggi = computed(() => new Date(now.value).toDateString())
+const questaSettimana = computed(() =>
+  settimana([...(sintesi.value?.recenti ?? []), ...finiti.value.map(f => f.dataInizio)], oggi.value))
+const descrizioneSettimana = computed(() => {
+  const nomi = questaSettimana.value.giorni.filter(g => g.allenamenti).map(g => g.nome)
+  return nomi.length ? `Allenamenti questa settimana: ${nomi.join(', ')}` : 'Nessun allenamento questa settimana'
 })
+
+const prossimo = computed(() => trovaProssimo(schede.value, ultimo.value?.giornoId, schedaId.value))
+const dettagliProssimo = computed(() => {
+  const { esercizi: elenco, id } = prossimo.value.giorno
+  const minuti = sintesi.value?.durate?.[id]
+  return [elenco.length === 1 ? '1 esercizio' : `${elenco.length} esercizi`, minuti && `circa ${durataIt(minuti)}`].filter(Boolean).join(' · ')
+})
+const dettagliUltimo = computed(() => {
+  const { minuti, serie: quante, record } = ultimo.value
+  return [minuti > 0 && durataIt(minuti), quante === 1 ? '1 serie' : `${quante} serie`, record > 0 && `🏆 ${record} record`].filter(Boolean).join(' · ')
+})
+
+function scegliAltro() {
+  schedaId.value = prossimo.value.schedaId
+  giornoId.value = prossimo.value.giorno.id
+  sceltaManuale.value = true
+}
 
 const daSpedire = computed(() => coda.value.filter(op => op.tipo === 'termina').length)
 const daInviare = computed(() => coda.value.filter(op => op.allenamentoId === allenamento.value?.id).length)
@@ -215,10 +241,9 @@ async function carica() {
       leggiSchede().catch(() => {})
     } else {
       if (allenamento.value || ls.get(K_COPIA, null)) chiudi()
-      const elenco = await leggiSchede()
+      const lette = await leggiSchede()
       if (!attuale()) return
-      mostraSchede(elenco)
-      caricaUltimo()
+      mostraSchede(lette)
     }
     offline.value = false
   } catch (e) {
@@ -233,27 +258,33 @@ async function carica() {
 }
 
 async function leggiSchede() {
-  const elenco = await api('/schede')
-  const ultime = ls.get(K_SCHEDE, null)?.ultime ?? {}
-  ls.set(K_SCHEDE, { schede: elenco, ultime })
-  api('/storico/ultime-volte').then(nuove => ls.set(K_SCHEDE, { schede: elenco, ultime: nuove })).catch(() => {})
-  return elenco
+  const [elenco, letta] = await Promise.all([api('/schede'), api('/storico/sintesi').catch(() => null)])
+  const prima = ls.get(K_SCHEDE, null)
+  const lette = { schede: elenco, ultime: prima?.ultime ?? {}, sintesi: letta ?? prima?.sintesi ?? null }
+  ls.set(K_SCHEDE, lette)
+  api('/storico/ultime-volte').then(ultime => ls.set(K_SCHEDE, { ...lette, ultime })).catch(() => {})
+  return lette
 }
 
-function mostraSchede(elenco) {
-  schede.value = elenco
-  if (!elenco.some(s => s.id === schedaId.value)) schedaId.value = ''
+function mostraSchede(lette) {
+  schede.value = lette?.schede ?? []
+  sintesi.value = lette?.sintesi ?? null
+  if (schede.value.length && !schede.value.some(s => s.id === schedaId.value)) schedaId.value = ''
   if (!giorni.value.some(g => g.id === giornoId.value)) giornoId.value = ''
 }
 
 function mostraSchedeSalvate() {
   offline.value = true
   caricamento.value = false
-  mostraSchede(ls.get(K_SCHEDE, null)?.schede ?? [])
+  mostraSchede(ls.get(K_SCHEDE, null))
 }
 
-async function caricaUltimo() {
-  try { ultimo.value = (await api('/allenamenti/recenti?limite=1'))[0] ?? null } catch { ultimo.value = null }
+function aggiungiAllaSintesi(riassunto) {
+  const copia = ls.get(K_SCHEDE, null)
+  const base = sintesi.value ?? copia?.sintesi ?? {}
+  const nuova = { ...base, ultimo: riassunto, recenti: [riassunto.dataInizio, ...(base.recenti ?? [])] }
+  sintesi.value = nuova
+  if (copia) ls.set(K_SCHEDE, { ...copia, sintesi: nuova })
 }
 
 async function leggiSerie(id, insieme = null) {
@@ -325,8 +356,7 @@ async function avviaSulServer(giorno, codice) {
   }
 }
 
-async function avvia() {
-  const giorno = giorni.value.find(g => g.id === giornoId.value)
+async function avvia(giorno) {
   if (!giorno) return toast('Seleziona prima una scheda e un giorno.', 'errore')
   richiesta++
   occupato.value = true
@@ -336,6 +366,7 @@ async function avvia() {
     const creato = await avviaSulServer(giorno, codice)
     chiudi()
     ferma()
+    sceltaManuale.value = false
     const nuovo = creato ?? {
       id: registraAvvio(codice, giorno), giorno: { id: giorno.id, nome: giorno.nome },
       dataInizio: new Date().toISOString(), stato: 'IN_CORSO', serieExtra: {}
@@ -396,6 +427,7 @@ ascoltaCoda(({ op, esito, errore: rifiuto, esterna }) => {
   if (op.tipo === 'avvicinamento') return
   versioneSerie++
   if (op.tipo === 'extra') versioneExtra++
+  if (op.tipo === 'termina' && esito && op.riassunto) aggiungiAllaSintesi(op.riassunto)
   if (op.tipo === 'termina' && esito && !allenamento.value && usaRange.value) caricaConsigli(op.allenamentoId)
   if (op.allenamentoId !== allenamento.value?.id) return
   if (op.tipo === 'avvia') return rifiuto ? (chiudi(), carica()) : adottaNumero(esito)
@@ -425,8 +457,13 @@ async function termina() {
     ? (mancano === 1 ? 'Manca 1 serie' : 'Mancano ' + mancano + ' serie') + ". Terminare comunque l'allenamento?"
     : "Confermi di voler terminare l'allenamento?"
   if (!await conferma(testo, { etichetta: 'Termina', pericolo: false })) return
-  const { id, giorno } = allenamento.value
-  registraFine(id, giorno.nome)
+  const { id, giorno, dataInizio } = allenamento.value
+  registraFine(id, {
+    giornoId: giorno.id, nome: giorno.nome, dataInizio,
+    minuti: Math.floor(trascorso.value / 60),
+    serie: new Set(serie.value.map(s => `${s.esercizioGiorno.id}_${s.numeroSerie}`)).size,
+    record: 0
+  })
   ferma()
   chiudi()
   await carica()
@@ -477,9 +514,6 @@ document.addEventListener('visibilitychange', async () => {
 
     <template v-else-if="!allenamento">
       <header class="titolo-pagina"><h1>Allenamento</h1></header>
-      <p v-if="ultimo" class="dim spiegazione">
-        Ultimo allenamento eseguito: <strong>{{ ultimo.giorno.nome }}</strong> · {{ dataIt(ultimo.dataInizio) }}
-      </p>
       <p v-if="(offline || senzaRete) && daSpedire" class="conteggio in-coda" role="status">
         {{ daSpedire === 1 ? '1 allenamento salvato' : `${daSpedire} allenamenti salvati` }} sul telefono: l'invio partirà da solo quando il server torna.
       </p>
@@ -491,10 +525,20 @@ document.addEventListener('visibilitychange', async () => {
       <div v-if="!schede.length && !offline" class="card vuoto">
         Non hai ancora nessuna scheda. <RouterLink to="/schede">Crea la prima scheda</RouterLink>
       </div>
+      <div v-else-if="prossimo && !sceltaManuale" class="card prossimo">
+        <p class="etichetta">Prossimo allenamento</p>
+        <h2>{{ prossimo.giorno.nome }}</h2>
+        <p class="dim">{{ dettagliProssimo }}</p>
+        <ul class="anteprima">
+          <li v-for="e in ordinati(prossimo.giorno.esercizi)" :key="e.id">{{ e.esercizio.nome }}</li>
+        </ul>
+        <button class="btn btn-fatto btn-blocco" :disabled="occupato" @click="avvia(prossimo.giorno)">Avvia allenamento</button>
+        <button class="btn btn-ghost btn-blocco" :disabled="occupato" @click="scegliAltro">Cambia scheda o giorno</button>
+      </div>
       <div v-else-if="schede.length" class="card">
         <label class="campo">
           <span>Scheda</span>
-          <select v-model="schedaId">
+          <select v-model="schedaId" @change="giornoId = ''">
             <option value="">Seleziona scheda…</option>
             <option v-for="s in schede" :key="s.id" :value="s.id">{{ s.nome }}</option>
           </select>
@@ -503,8 +547,26 @@ document.addEventListener('visibilitychange', async () => {
           <p v-if="!giorni.length" class="dim">Questa scheda non ha ancora giorni.</p>
           <button v-for="g in giorni" :key="g.id" class="scelta" :aria-pressed="giornoId === g.id" @click="giornoId = g.id">{{ g.nome }}</button>
         </div>
-        <button class="btn btn-fatto btn-blocco" :disabled="!giornoId || occupato" @click="avvia">Avvia allenamento</button>
+        <button class="btn btn-fatto btn-blocco" :disabled="!giornoId || occupato" @click="avvia(giorni.find(g => g.id === giornoId))">Avvia allenamento</button>
+        <button v-if="prossimo" class="btn btn-ghost btn-blocco torna-proposta" @click="sceltaManuale = false">Torna indietro</button>
       </div>
+
+      <div v-if="schede.length" class="card">
+        <p class="etichetta">Questa settimana</p>
+        <div class="settimana" role="img" :aria-label="descrizioneSettimana">
+          <span v-for="(g, i) in questaSettimana.giorni" :key="i" :class="{ fatto: g.allenamenti, oggi: g.oggi }">{{ g.lettera }}</span>
+        </div>
+        <p class="dim">{{ questaSettimana.totale === 1 ? '1 allenamento' : questaSettimana.totale ? `${questaSettimana.totale} allenamenti` : 'Ancora nessun allenamento' }}</p>
+      </div>
+
+      <RouterLink v-if="ultimo" to="/storico" class="card ultimo">
+        <span class="riga-testo">
+          <span class="etichetta">Ultimo allenamento</span>
+          <strong>{{ ultimo.nome }} · {{ dataIt(ultimo.dataInizio) }}</strong>
+          <span class="dim">{{ dettagliUltimo }}</span>
+        </span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </RouterLink>
     </template>
 
     <template v-else>

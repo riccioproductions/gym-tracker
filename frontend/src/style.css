@@ -241,6 +241,18 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
   font: 500 1rem var(--body); color: var(--chalk); background: var(--steel); border: 1.5px solid var(--line); cursor: pointer;
 }
 .scelta[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
+.etichetta { margin: 0; color: var(--accent-text); font-size: .85rem; font-weight: 600; }
+.prossimo h2 { margin: 2px 0; font-size: 2rem; }
+.prossimo > .dim { margin: 0; }
+.anteprima { margin: 10px 0 14px; padding: 0; list-style: none; line-height: 1.6; }
+.prossimo .btn + .btn, .torna-proposta { margin-top: 8px; }
+.settimana { display: grid; grid-template-columns: repeat(7, 1fr); margin: 12px 0 10px; justify-items: center; }
+.settimana span { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 50%; color: var(--chalk-dim); font-weight: 600; font-size: .9rem; }
+.settimana .oggi { border: 2px solid var(--accent); color: var(--chalk); }
+.settimana .fatto { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.settimana .fatto.oggi { box-shadow: 0 0 0 3px var(--accent-soft); }
+.settimana + .dim { margin: 0; }
+.ultimo { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
 .elenco-scelte { margin: 4px 0 14px; }
 
 .segmenti { display: flex; flex-wrap: wrap; background: var(--field); border-radius: 999px; padding: 4px; gap: 3px; }
@@ -255,8 +267,8 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .card.righe { padding: 0 16px; }
 .voce-menu { flex-wrap: nowrap; min-height: 66px; color: inherit; text-decoration: none; }
 .voce-menu .dim { font-size: .88rem; }
-.voce-menu svg, .indietro svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.voce-menu svg { color: var(--chalk-faint); }
+.voce-menu svg, .indietro svg, .ultimo svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.voce-menu svg, .ultimo svg { color: var(--chalk-faint); }
 .indietro { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin: -10px 0 0 -6px; padding-right: 12px; color: var(--accent-text); text-decoration: none; font-weight: 500; }
 .scheda-testa { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 
