@@ -2,6 +2,13 @@
 
 Diario di allenamento self-hosted: schede, serie, recuperi, storico e progressi. Backend scritto in **Rust**, frontend in Vue 3, installabile sul telefono come PWA.
 
+![Rust](https://img.shields.io/badge/Rust-B7410E?style=for-the-badge&logo=rust&logoColor=white)
+![Vue.js](https://img.shields.io/badge/Vue.js-42b883?style=for-the-badge&logo=vuedotjs&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white)
+
 <p>
   <img src="docs/mockups/01-schede.png" width="240" alt="Schede">
   <img src="docs/mockups/02-allenamento.png" width="240" alt="Allenamento">
@@ -20,7 +27,7 @@ Diario di allenamento self-hosted: schede, serie, recuperi, storico e progressi.
 - Ricevere una notifica alla fine del recupero, anche a schermo spento
 - Gestire esercizi unilaterali e serie di avvicinamento
 - Ricevere suggerimenti sul carico in base al rep range
-- Consultare lo storico, l'andamento dei carichi e il peso corporeo
+- Consultare lo storico, l'andamento dei carichi, i record personali e il peso corporeo
 - Esportare e importare i dati in JSON
 - Usare l'app in più utenti, con registrazione tramite codice invito
 
@@ -50,7 +57,7 @@ Servono solo Docker e Docker Compose.
    ```yaml
    services:
      db:
-       image: mysql:8.0
+       image: mysql:8.4
        container_name: gym_mysql
        environment:
          MYSQL_DATABASE: gymtracker

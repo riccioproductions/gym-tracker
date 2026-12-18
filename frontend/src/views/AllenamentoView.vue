@@ -7,6 +7,7 @@ import { attivaPush, assicuraPush, pushAttivo } from '../composables/usePush'
 import { avvFatte, chiaveAvvicinamento, caricaAvvicinamento, cambiaAvvicinamento, svuotaAvvicinamento } from '../composables/useAvvicinamento'
 import { toast, errore, conferma } from '../composables/useUi'
 import { ls, hhmmss, dataIt } from '../utils'
+import { testoRecord } from '../record'
 import { passoKg, usaRange, incrementoKg, applicaSuggerimenti, durataObiettivo } from '../composables/useSettings'
 import ExerciseCard from '../components/ExerciseCard.vue'
 import RestPanel from '../components/RestPanel.vue'
@@ -246,6 +247,7 @@ async function spunta(eg, n, lato = null) {
     })
     versioneSerie++
     if (!serie.value.some(s => s.id === nuova.id)) serie.value.push(nuova)
+    if (nuova.record) toast(testoRecord(eg.esercizio.nome, nuova.record), 'info', 6000)
     for (let k = n + 1; k <= totaleSerie(eg); k++) {
       const nb = bozze[chiave(eg.id, k, lato)]
       if (nb && !nb.toccato) { nb.rip = b.rip; nb.car = b.car }
