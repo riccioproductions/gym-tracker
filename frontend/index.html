@@ -29,6 +29,11 @@
   <meta name="twitter:title" content="GymTracker">
   <meta name="twitter:description" content="Registra schede, serie e carichi, gestisci i recuperi e segui i tuoi progressi.">
   <meta name="twitter:image" content="__BASE_URL__/og-image.png">
+  <script>
+    try {
+      if (localStorage.getItem('gt_tema_chiaro') === 'true') document.documentElement.classList.add('chiaro')
+    } catch {}
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">

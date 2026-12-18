@@ -1,7 +1,7 @@
 import { watch, nextTick } from 'vue'
 import { api } from '../api'
 import { token } from './useAuth'
-import { passoKg, accento, vetro, storicoSoloMinimo, usaRange, incrementoKg, applicaSuggerimenti, durataObiettivo, avvicinamentoAttivo, avvicinamentoTesto, ACCENTI } from './useSettings'
+import { passoKg, accento, temaChiaro, accentoValido, vetro, storicoSoloMinimo, usaRange, incrementoKg, applicaSuggerimenti, durataObiettivo, avvicinamentoAttivo, avvicinamentoTesto } from './useSettings'
 import { durata, durataUnilaterale, autoAvvio, allarmeAttivo } from './useRestTimer'
 
 // Impostazioni salvate sull'account: valgono su ogni dispositivo. Restano fuori quelle legate al dispositivo
@@ -9,6 +9,7 @@ import { durata, durataUnilaterale, autoAvvio, allarmeAttivo } from './useRestTi
 const CAMPI = {
   passoKg,
   accento,
+  temaChiaro,
   vetro,
   storicoSoloMinimo,
   usaRange,
@@ -44,7 +45,7 @@ export async function sincronizzaImpostazioni() {
       for (const [k, r] of Object.entries(CAMPI)) {
         const v = remote[k]
         if (v === undefined || typeof v !== typeof r.value) continue
-        if (k === 'accento' && !ACCENTI[v]) continue
+        if (k === 'accento' && !accentoValido(v)) continue
         r.value = v
       }
     } else {

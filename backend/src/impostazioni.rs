@@ -24,6 +24,8 @@ enum Tipo {
 
 const ACCENTI: [&str; 6] = ["blu", "verde", "arancione", "viola", "rosso", "bianco"];
 
+static COLORE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^#[0-9a-f]{6}$").unwrap());
+
 static AVVICINAMENTO: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^$|^[0-9]{1,3}:[0-9]{1,2}(,[0-9]{1,3}:[0-9]{1,2}){0,9}$").unwrap());
 
@@ -31,7 +33,7 @@ fn tipo(chiave: &str) -> Option<Tipo> {
     Some(match chiave {
         "passoKg" | "incrementoKg" | "durataObiettivo" | "recuperoDurata" | "recuperoUnilaterale" => Tipo::Numero,
         "avvicinamentoAttivo" | "storicoSoloMinimo" | "usaRange" | "applicaSuggerimenti" | "recuperoAuto"
-        | "allarmeApp" | "vetro" => Tipo::Booleano,
+        | "allarmeApp" | "vetro" | "temaChiaro" => Tipo::Booleano,
         "accento" => Tipo::Accento,
         "avvicinamentoSerie" => Tipo::Avvicinamento,
         _ => return None,
@@ -75,7 +77,7 @@ fn in_testo(tipo: Tipo, valore: &Value) -> Option<String> {
             n.as_f64().filter(|v| v.is_finite() && (0.0..=10000.0).contains(v)).map(numero_semplice)
         }
         (Tipo::Booleano, Value::Bool(b)) => Some(b.to_string()),
-        (Tipo::Accento, Value::String(s)) if ACCENTI.contains(&s.as_str()) => Some(s.clone()),
+        (Tipo::Accento, Value::String(s)) if ACCENTI.contains(&s.as_str()) || COLORE.is_match(s) => Some(s.clone()),
         (Tipo::Avvicinamento, Value::String(s)) if AVVICINAMENTO.is_match(s) => Some(s.clone()),
         _ => None,
     }
@@ -173,6 +175,11 @@ mod test {
         assert_eq!(in_testo(Tipo::Booleano, &json!("true")), None);
         assert_eq!(in_testo(Tipo::Accento, &json!("viola")).as_deref(), Some("viola"));
         assert_eq!(in_testo(Tipo::Accento, &json!("Viola")), None);
+        assert_eq!(in_testo(Tipo::Accento, &json!("#3d7bff")).as_deref(), Some("#3d7bff"));
+        for errato in ["#3D7BFF", "#3d7bf", "#3d7bff0", "3d7bff", "#3d7bff\n", "red;}", ""] {
+            assert_eq!(in_testo(Tipo::Accento, &json!(errato)), None, "{errato}");
+        }
+        assert_eq!(tipo("temaChiaro"), Some(Tipo::Booleano));
         assert_eq!(in_testo(Tipo::Avvicinamento, &json!("")).as_deref(), Some(""));
         assert_eq!(in_testo(Tipo::Avvicinamento, &json!("50:8,70:5")).as_deref(), Some("50:8,70:5"));
         assert_eq!(in_testo(Tipo::Avvicinamento, &json!("50:8,")), None);
