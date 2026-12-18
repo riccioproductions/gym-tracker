@@ -4,6 +4,7 @@ import { api } from '../api'
 import { now } from '../composables/useNow'
 import { ferma, avvia as avviaRecupero, autoAvvio, riallinea, notificaAttiva, durataUnilaterale, durata as recuperoPredefinito } from '../composables/useRestTimer'
 import { attivaPush, assicuraPush, pushAttivo } from '../composables/usePush'
+import { avvFatte, chiaveAvvicinamento, caricaAvvicinamento, cambiaAvvicinamento, svuotaAvvicinamento } from '../composables/useAvvicinamento'
 import { toast, errore, conferma } from '../composables/useUi'
 import { ls, hhmmss, dataIt } from '../utils'
 import { passoKg, usaRange, incrementoKg, applicaSuggerimenti, durataObiettivo } from '../composables/useSettings'
@@ -22,7 +23,6 @@ const esercizi = ref([])
 const serie = ref([])
 const bozze = reactive({})
 const extra = reactive({})
-const avvFatte = reactive({})
 const ultimo = ref(null)
 const consigli = ref([])
 const consigliPer = ref(null)
@@ -75,17 +75,12 @@ const proiezione = computed(() => {
   }
 })
 
-const chiaveAvv = () => `gt_avv_${allenamento.value.id}`
-function caricaAvv() {
-  Object.keys(avvFatte).forEach(k => delete avvFatte[k])
-  for (const k of ls.get(chiaveAvv(), [])) avvFatte[k] = true
-}
-function avvicinamento(eg, id) {
-  const fatta = !avvFatte[id]
-  if (fatta) avvFatte[id] = true
-  else delete avvFatte[id]
-  ls.set(chiaveAvv(), Object.keys(avvFatte))
-  if (fatta && autoAvvio.value) avviaRecupero()
+async function avvicinamento(eg, indice) {
+  const chiave = chiaveAvvicinamento(eg.id, indice)
+  const prima = !!avvFatte[chiave]
+  const salvataggio = cambiaAvvicinamento(allenamento.value.id, eg.id, indice)
+  if (!prima && avvFatte[chiave] && autoAvvio.value) avviaRecupero()
+  try { await salvataggio } catch (e) { errore(e) }
 }
 
 function impostaExtra(mappa) {
@@ -136,7 +131,7 @@ async function carica() {
     if (inCorso) {
       allenamento.value = inCorso
       impostaExtra(inCorso.serieExtra)
-      caricaAvv()
+      caricaAvvicinamento(inCorso.id)
       await caricaEsercizi()
       caricaUltima()
       if (ripristinatoPer !== inCorso.id) { riallinea(serie.value); ripristinatoPer = inCorso.id }
@@ -209,7 +204,7 @@ async function avvia() {
     allenamento.value = await api(`/allenamenti/avvia/${giornoId.value}`, 'POST')
     Object.keys(bozze).forEach(k => delete bozze[k])
     impostaExtra(allenamento.value.serieExtra)
-    caricaAvv()
+    svuotaAvvicinamento()
     ferma()
     ripristinatoPer = allenamento.value.id
     caricaUltima()
@@ -280,10 +275,9 @@ async function termina() {
   try {
     await api(`/allenamenti/${id}/termina`, 'PUT')
     ferma()
-    try { localStorage.removeItem(chiaveAvv()) } catch { /* storage non disponibile */ }
     allenamento.value = null
     esercizi.value = []; serie.value = []
-    Object.keys(avvFatte).forEach(k => delete avvFatte[k])
+    svuotaAvvicinamento()
     Object.keys(bozze).forEach(k => delete bozze[k])
     Object.keys(extra).forEach(k => delete extra[k])
     await caricaSchede()
@@ -324,7 +318,7 @@ document.addEventListener('visibilitychange', async () => {
   const assente = nascostaDa ? Date.now() - nascostaDa : 0
   nascostaDa = null
   if (!allenamento.value || occupato.value) return
-  await risincronizzaSerie()
+  await Promise.all([risincronizzaSerie(), caricaAvvicinamento(allenamento.value.id)])
   riallinea(serie.value)
   if (attiva && assente > SOGLIA_ASSENZA_MS) vaiAlCorrente()
 })

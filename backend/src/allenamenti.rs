@@ -15,6 +15,7 @@ use sqlx::{FromRow, MySql, MySqlConnection, QueryBuilder};
 use std::collections::{BTreeMap, HashMap};
 
 const MAX_SERIE: i32 = 100;
+const MAX_AVVICINAMENTO: i32 = 10;
 
 pub fn router() -> Router<StatoApp> {
     Router::new()
@@ -26,6 +27,8 @@ pub fn router() -> Router<StatoApp> {
         .route("/allenamenti/{id}/serie", get(serie).post(registra_serie))
         .route("/allenamenti/{id}/serie/{secondo}", put(modifica_serie).delete(elimina_serie))
         .route("/allenamenti/{id}/serie-extra/{secondo}", post(aggiungi_extra).delete(togli_extra))
+        .route("/allenamenti/{id}/avvicinamento", get(avvicinamento))
+        .route("/allenamenti/{id}/avvicinamento/{secondo}/{indice}", put(segna_avvicinamento).delete(togli_avvicinamento))
 }
 
 #[derive(Serialize)]
@@ -101,6 +104,13 @@ impl From<RigaSerie> for SerieDto {
             timestamp_completamento: r.timestamp_completamento,
         }
     }
+}
+
+#[derive(Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+struct AvvicinamentoDto {
+    esercizio_giorno_id: i64,
+    indice: i32,
 }
 
 #[derive(Deserialize, Default)]
@@ -437,6 +447,69 @@ async fn elimina(State(stato): State<StatoApp>, utente: UtenteAutenticato, Path(
     Ok(())
 }
 
+async fn avvicinamento(
+    State(stato): State<StatoApp>,
+    utente: UtenteAutenticato,
+    Path(id): Path<i64>,
+) -> Risultato<Json<Vec<AvvicinamentoDto>>> {
+    let mut conn = stato.db.acquire().await?;
+    trova(&mut conn, id, utente.id, false).await?;
+    let fatte = sqlx::query_as::<_, AvvicinamentoDto>(
+        "SELECT esercizio_giorno_id, indice FROM allenamento_avvicinamento WHERE allenamento_id = ? \
+         ORDER BY esercizio_giorno_id, indice",
+    )
+    .bind(id)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(Json(fatte))
+}
+
+fn controlla_avvicinamento(indice: i32) -> Risultato<()> {
+    if !(0..MAX_AVVICINAMENTO).contains(&indice) {
+        return Err(ErroreApi::richiesta_non_valida("Serie di avvicinamento non valida."));
+    }
+    Ok(())
+}
+
+async fn segna_avvicinamento(
+    State(stato): State<StatoApp>,
+    utente: UtenteAutenticato,
+    Path((id, esercizio_giorno_id, indice)): Path<(i64, i64, i32)>,
+) -> Risultato<()> {
+    controlla_avvicinamento(indice)?;
+    let mut tx = stato.db.begin().await?;
+    let allenamento = trova(&mut tx, id, utente.id, true).await?;
+    esercizio_del_giorno(&mut tx, utente.id, &allenamento, esercizio_giorno_id).await?;
+    sqlx::query(
+        "INSERT INTO allenamento_avvicinamento (allenamento_id, esercizio_giorno_id, indice) VALUES (?, ?, ?) \
+         ON DUPLICATE KEY UPDATE indice = indice",
+    )
+    .bind(id)
+    .bind(esercizio_giorno_id)
+    .bind(indice)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn togli_avvicinamento(
+    State(stato): State<StatoApp>,
+    utente: UtenteAutenticato,
+    Path((id, esercizio_giorno_id, indice)): Path<(i64, i64, i32)>,
+) -> Risultato<()> {
+    let mut tx = stato.db.begin().await?;
+    trova(&mut tx, id, utente.id, true).await?;
+    sqlx::query("DELETE FROM allenamento_avvicinamento WHERE allenamento_id = ? AND esercizio_giorno_id = ? AND indice = ?")
+        .bind(id)
+        .bind(esercizio_giorno_id)
+        .bind(indice)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 async fn recenti(
     State(stato): State<StatoApp>,
     utente: UtenteAutenticato,
@@ -562,6 +635,14 @@ async fn togli_extra(
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn indice_di_avvicinamento() {
+        assert!(controlla_avvicinamento(0).is_ok());
+        assert!(controlla_avvicinamento(9).is_ok());
+        assert!(controlla_avvicinamento(-1).is_err());
+        assert!(controlla_avvicinamento(10).is_err());
+    }
 
     #[test]
     fn valori_della_serie() {
