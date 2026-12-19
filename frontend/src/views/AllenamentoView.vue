@@ -11,7 +11,7 @@ import { toast, errore, conferma } from '../composables/useUi'
 import { ls, hhmmss, dataIt, durataIt } from '../utils'
 import { ordinati, trovaProssimo, settimana } from '../prossimo'
 import { testoRecord } from '../record'
-import { passoKg, usaRange, incrementoKg, applicaSuggerimenti, durataObiettivo } from '../composables/useSettings'
+import { usaRange, incrementoKg, applicaSuggerimenti, durataObiettivo } from '../composables/useSettings'
 import ExerciseCard from '../components/ExerciseCard.vue'
 import RestPanel from '../components/RestPanel.vue'
 import Modal from '../components/Modal.vue'
@@ -72,6 +72,13 @@ const dettagliProssimo = computed(() => {
   const minuti = sintesi.value?.durate?.[id]
   return [elenco.length === 1 ? '1 esercizio' : `${elenco.length} esercizi`, minuti && `circa ${durataIt(minuti)}`].filter(Boolean).join(' · ')
 })
+const ANTEPRIMA = 3
+const elencoAperto = ref(false)
+const eserciziProssimo = computed(() => ordinati(prossimo.value?.giorno.esercizi))
+const elencoLungo = computed(() => eserciziProssimo.value.length > ANTEPRIMA + 1)
+const eserciziVisibili = computed(() =>
+  elencoLungo.value && !elencoAperto.value ? eserciziProssimo.value.slice(0, ANTEPRIMA) : eserciziProssimo.value)
+watch(() => prossimo.value?.giorno.id, () => { elencoAperto.value = false })
 const dettagliUltimo = computed(() => {
   const { minuti, serie: quante, record } = ultimo.value
   return [minuti > 0 && durataIt(minuti), quante === 1 ? '1 serie' : `${quante} serie`, record > 0 && `🏆 ${record} record`].filter(Boolean).join(' · ')
@@ -529,9 +536,15 @@ document.addEventListener('visibilitychange', async () => {
         <p class="etichetta">Prossimo allenamento</p>
         <h2>{{ prossimo.giorno.nome }}</h2>
         <p class="dim">{{ dettagliProssimo }}</p>
-        <ul class="anteprima">
-          <li v-for="e in ordinati(prossimo.giorno.esercizi)" :key="e.id">{{ e.esercizio.nome }}</li>
+        <ul id="anteprima" class="anteprima">
+          <li v-for="e in eserciziVisibili" :key="e.id">
+            <span>{{ e.esercizio.nome }}</span>
+            <span v-if="e.carico != null" class="num">{{ e.carico }} kg</span>
+          </li>
         </ul>
+        <button v-if="elencoLungo" type="button" class="espandi" aria-controls="anteprima" :aria-expanded="elencoAperto" @click="elencoAperto = !elencoAperto">
+          {{ elencoAperto ? 'Mostra meno' : `Mostra tutti (${eserciziProssimo.length})` }}
+        </button>
         <button class="btn btn-fatto btn-blocco" :disabled="occupato" @click="avvia(prossimo.giorno)">Avvia allenamento</button>
         <button class="btn btn-ghost btn-blocco" :disabled="occupato" @click="scegliAltro">Cambia scheda o giorno</button>
       </div>
@@ -585,7 +598,7 @@ document.addEventListener('visibilitychange', async () => {
 
       <p v-if="!esercizi.length" class="card vuoto">Questo giorno non ha esercizi. Aggiungili da Schede.</p>
       <ExerciseCard v-for="eg in esercizi" :key="eg.id" :eg="eg" :serie="serie" :bozze="bozze" :avv-fatte="avvFatte" :ultima="ultima[eg.id]"
-                    :passo-kg="passoKg" :occupato="occupato" :totale="totaleSerie(eg)" :rimovibile="rimovibile(eg)"
+                    :occupato="occupato" :totale="totaleSerie(eg)" :rimovibile="rimovibile(eg)"
                     @spunta="spunta" @annulla="annulla" @aggiungi="aggiungiSerie" @togli="togliSerie" @avvicinamento="avvicinamento" />
 
       <button id="btn-termina" class="btn btn-pericolo btn-blocco termina" :disabled="occupato" @click="termina">Termina allenamento</button>

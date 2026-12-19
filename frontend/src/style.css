@@ -245,6 +245,10 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .prossimo h2 { margin: 2px 0; font-size: 2rem; }
 .prossimo > .dim { margin: 0; }
 .anteprima { margin: 10px 0 14px; padding: 0; list-style: none; line-height: 1.6; }
+.anteprima li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.anteprima li span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.anteprima .num { flex: none; }
+.espandi { display: block; min-height: 44px; margin: -14px 0 4px; padding: 0 12px 0 0; border: 0; background: none; color: var(--accent-text); font: 500 1rem var(--body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .prossimo .btn + .btn, .torna-proposta { margin-top: 8px; }
 .settimana { display: grid; grid-template-columns: repeat(7, 1fr); margin: 12px 0 10px; justify-items: center; }
 .settimana span { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 50%; color: var(--chalk-dim); font-weight: 600; font-size: .9rem; }

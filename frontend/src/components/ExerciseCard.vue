@@ -7,7 +7,7 @@ import { chiaveAvvicinamento } from '../composables/useAvvicinamento'
 import { usaRange, avvicinamentoAttivo, serieAvvicinamento } from '../composables/useSettings'
 
 const props = defineProps({
-  eg: Object, serie: Array, bozze: Object, avvFatte: Object, passoKg: Number, occupato: Boolean,
+  eg: Object, serie: Array, bozze: Object, avvFatte: Object, occupato: Boolean,
   totale: Number,       // serie totali (scheda + aggiuntive)
   rimovibile: Boolean,  // l'ultima serie aggiuntiva si può togliere
   ultima: Array // es. ['8×20', '8×20', '7×20']: sessione precedente
@@ -125,7 +125,7 @@ function modifica(n, lato, campo, v) {
         <div class="serie-campi">
           <Stepper etichetta="Ripetizioni" :model-value="bozza(r.n, r.lato).rip" :step="1"
                    @update:model-value="v => modifica(r.n, r.lato, 'rip', v)" />
-          <Stepper etichetta="Peso (kg)" :model-value="bozza(r.n, r.lato).car" :step="passoKg" decimale
+          <Stepper etichetta="Peso (kg)" :model-value="bozza(r.n, r.lato).car" decimale
                    @update:model-value="v => modifica(r.n, r.lato, 'car', v)" />
         </div>
       </template>

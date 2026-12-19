@@ -29,7 +29,7 @@ afterEach(() => {
 
 it('ogni voce del menu apre solo le sue impostazioni, senza perderne nessuna', async () => {
   const voci = [...document.querySelectorAll('.voce-menu')].map(a => a.getAttribute('href'))
-  expect(voci).toHaveLength(5)
+  expect(voci).toHaveLength(4)
   expect(titoli()).toEqual([])
   const viste = []
   for (const v of voci) {
@@ -40,11 +40,11 @@ it('ogni voce del menu apre solo le sue impostazioni, senza perderne nessuna', a
     await router.push('/impostazioni')
     await vi.waitFor(() => expect(titoli()).toEqual([]))
   }
-  expect(new Set(viste).size).toBe(13)
-  expect(viste).toHaveLength(13)
+  expect(new Set(viste).size).toBe(12)
+  expect(viste).toHaveLength(12)
 })
 
 it('una sezione inesistente mostra il menu', async () => {
   await router.push('/impostazioni/constructor')
-  await vi.waitFor(() => expect(document.querySelectorAll('.voce-menu')).toHaveLength(5))
+  await vi.waitFor(() => expect(document.querySelectorAll('.voce-menu')).toHaveLength(4))
 })
