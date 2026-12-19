@@ -2,7 +2,7 @@
 import { ref, reactive, watch } from 'vue'
 import { api } from '../api'
 import { errore, conferma } from '../composables/useUi'
-import { passoKg, usaRange } from '../composables/useSettings'
+import { usaRange } from '../composables/useSettings'
 import Modal from './Modal.vue'
 import Stepper from './Stepper.vue'
 
@@ -125,11 +125,11 @@ const ripTxt = eg => (usaRange.value && eg.ripetizioniMax ? `${eg.ripetizioniTar
       </template>
       <template v-else>
         <Stepper v-model="form.rip" etichetta="Rip. target" :min="1" />
-        <Stepper v-model="form.carico" etichetta="Carico (kg)" :step="passoKg" decimale />
+        <Stepper v-model="form.carico" etichetta="Carico (kg)" decimale />
       </template>
     </div>
     <div v-if="usaRange" class="campo">
-      <Stepper v-model="form.carico" etichetta="Carico (kg)" :step="passoKg" decimale />
+      <Stepper v-model="form.carico" etichetta="Carico (kg)" decimale />
     </div>
     <label class="campo"><span>Note (facoltative)</span><input v-model="form.note"></label>
     <label class="interruttore campo"><input type="checkbox" v-model="form.unilaterale"><span>Esercizio unilaterale (serie separate per SX e DX)</span></label>

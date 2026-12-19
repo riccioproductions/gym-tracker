@@ -2,7 +2,6 @@ import { ref, watch, computed } from 'vue'
 import { ls } from '../utils'
 import { coloreValido, tavolozza } from '../colore'
 
-export const PASSI_PESO = [0.25, 0.5, 1, 2.5, 5]
 export const ACCENTI = {
   blu: { nome: 'Blu', c: '#3d7bff', ink: '#ffffff' },
   verde: { nome: 'Verde', c: '#34b76b', ink: '#07210f' },
@@ -12,7 +11,6 @@ export const ACCENTI = {
   bianco: { nome: 'Bianco', c: '#f4f6f8', ink: '#0f172a', chiaro: { nome: 'Nero', c: '#1d2430', ink: '#ffffff' } }
 }
 
-export const passoKg = ref(Number(ls.get('gt_passo_peso', 0.5)))
 const salvato = ls.get('gt_accento', 'arancione')
 export const accentoValido = v => Object.hasOwn(ACCENTI, v) || coloreValido(v)
 export const accento = ref(accentoValido(salvato) ? salvato : 'arancione')
@@ -28,7 +26,6 @@ export const accentiTema = computed(() => Object.fromEntries(Object.entries(ACCE
 export const tavolozzaPersonale = computed(() => (accentoPersonale.value ? tavolozza(accentoPersonale.value, tema.value) : null))
 const tavolozzaAttiva = computed(() => accentiTema.value[accento.value] ?? tavolozza(accento.value, tema.value))
 
-watch(passoKg, v => ls.set('gt_passo_peso', v))
 watch(accento, v => {
   ls.set('gt_accento', v)
   if (!coloreValido(v)) return

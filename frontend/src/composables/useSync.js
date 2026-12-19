@@ -1,13 +1,12 @@
 import { watch, nextTick } from 'vue'
 import { api } from '../api'
 import { token } from './useAuth'
-import { passoKg, accento, temaChiaro, accentoValido, vetro, storicoSoloMinimo, usaRange, incrementoKg, applicaSuggerimenti, durataObiettivo, avvicinamentoAttivo, avvicinamentoTesto } from './useSettings'
+import { accento, temaChiaro, accentoValido, vetro, storicoSoloMinimo, usaRange, incrementoKg, applicaSuggerimenti, durataObiettivo, avvicinamentoAttivo, avvicinamentoTesto } from './useSettings'
 import { durata, durataUnilaterale, autoAvvio, allarmeAttivo } from './useRestTimer'
 
 // Impostazioni salvate sull'account: valgono su ogni dispositivo. Restano fuori quelle legate al dispositivo
 // (notifica di sistema, scheda scelta). Ogni valore resta anche in localStorage, così l'app funziona offline.
 const CAMPI = {
-  passoKg,
   accento,
   temaChiaro,
   vetro,

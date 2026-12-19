@@ -1,7 +1,7 @@
 <script setup>
 import { ref, reactive, computed, watch, onActivated } from 'vue'
 import { useRoute } from 'vue-router'
-import { passoKg, accento, accentiTema, accentoPersonale, tavolozzaPersonale, temaChiaro, PASSI_PESO, storicoSoloMinimo, usaRange, incrementoKg, PASSI_INCREMENTO, applicaSuggerimenti, durataObiettivo, vetro, avvicinamentoAttivo, serieAvvicinamento, impostaAvvicinamento, aggiungiAvvicinamento, rimuoviAvvicinamento, MAX_AVVICINAMENTO } from '../composables/useSettings'
+import { accento, accentiTema, accentoPersonale, tavolozzaPersonale, temaChiaro, storicoSoloMinimo, usaRange, incrementoKg, PASSI_INCREMENTO, applicaSuggerimenti, durataObiettivo, vetro, avvicinamentoAttivo, serieAvvicinamento, impostaAvvicinamento, aggiungiAvvicinamento, rimuoviAvvicinamento, MAX_AVVICINAMENTO } from '../composables/useSettings'
 import { provaSuono, allarmeAttivo, notificaAttiva, chiediNotifiche, durata, imposta, durataUnilaterale, impostaUnilaterale, PASSO } from '../composables/useRestTimer'
 import { nomeUtente, esci } from '../composables/useAuth'
 import { coda, svuotaCoda } from '../composables/useCoda'
@@ -14,8 +14,7 @@ import Stepper from '../components/Stepper.vue'
 import { provaRecupero, attivaPush, disattivaPush, pushAttivo, serveInstallazione, errorepush } from '../composables/usePush'
 
 const SEZIONI = {
-  allenamento: { titolo: 'Allenamento', testo: 'Passo del peso, durata obiettivo, unilaterali' },
-  carichi: { titolo: 'Carichi e avvicinamento', testo: 'Rep range, suggerimenti, serie di avvicinamento' },
+  allenamento: { titolo: 'Allenamento', testo: 'Durata, unilaterali, rep range, avvicinamento' },
   recupero: { titolo: 'Recupero e avvisi', testo: 'Durata del recupero, allarme, notifiche' },
   aspetto: { titolo: 'Aspetto', testo: 'Tema, colore, effetto vetro' },
   account: { titolo: 'Account e dati', testo: 'Email, uscita, backup, eliminazione' }
@@ -154,14 +153,6 @@ async function chiediUscita() {
 
     <template v-if="sezione === 'allenamento'">
       <div class="card">
-        <h3>Passo del peso</h3>
-        <p class="dim spiegazione">Di quanto cambiano i pulsanti − e + del peso durante l'allenamento.</p>
-        <div class="segmenti" role="group" aria-label="Passo del peso">
-          <button v-for="p in PASSI_PESO" :key="p" :aria-pressed="passoKg === p" @click="passoKg = p">{{ formatta(p) }} kg</button>
-        </div>
-      </div>
-
-      <div class="card">
         <h3>Durata obiettivo</h3>
         <p class="dim spiegazione">Durante l'allenamento vedi l'orario di fine previsto e di quanti minuti stai sforando. Con 0 ore e 0 minuti la funzione è disattivata.</p>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
@@ -175,9 +166,7 @@ async function chiediUscita() {
         <label class="interruttore campo"><input type="checkbox" v-model="storicoSoloMinimo"><span>Nello storico mostra solo il valore minore</span></label>
         <p class="dim spiegazione">Attiva: per ogni serie compare solo il lato con meno ripetizioni. Disattiva: compaiono entrambi i lati (SX e DX).</p>
       </div>
-    </template>
 
-    <template v-if="sezione === 'carichi'">
       <div class="card">
         <h3>Rep range</h3>
         <p class="dim spiegazione">Al posto delle ripetizioni target, ogni esercizio del giorno ha un intervallo (es. 4-6). A fine allenamento riceverai un suggerimento sul carico.</p>
