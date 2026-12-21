@@ -9,6 +9,7 @@
 [![DB](https://img.shields.io/badge/DB-MySQL%208-4479A1?logo=mysql&logoColor=white)](#tecnologie)
 [![Deploy](https://img.shields.io/badge/Deploy-Docker-2496ED?logo=docker&logoColor=white)](#installazione)
 [![PWA](https://img.shields.io/badge/PWA-iOS%20%7C%20Android-5A0FC8?logo=pwa&logoColor=white)](#uso-sul-telefono)
+[![Licenza](https://img.shields.io/badge/Licenza-MIT-green)](LICENSE)
 
 <img src="docs/mockups/03-allenamento-in-corso.png" alt="Schermata allenamento" width="260">
 
@@ -25,6 +26,7 @@
 - [Configurazione](#configurazione)
 - [Uso sul telefono](#uso-sul-telefono)
 - [Sviluppo](#sviluppo)
+- [Licenza](#licenza)
 
 ---
 
@@ -191,3 +193,7 @@ Eseguire i test:
 cd gym-tracker/backend && cargo test
 cd gym-tracker/frontend && npm test
 ```
+
+## Licenza
+
+Distribuito con licenza [MIT](LICENSE).
