@@ -197,3 +197,5 @@ cd gym-tracker/frontend && npm test
 ## Licenza
 
 Distribuito con licenza [MIT](LICENSE).
+
+Le licenze delle dipendenze sono in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).

@@ -12,6 +12,7 @@ RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo build --release && r
 COPY backend/migrations ./migrations
 COPY backend/src ./src
 RUN touch src/main.rs && cargo build --release
+RUN cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" /app/RUST-COPYRIGHT.html
 
 FROM debian:bookworm-slim
 RUN apt-get update \
@@ -20,5 +21,8 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=backend /app/target/release/gymtracker ./gymtracker
 COPY --from=frontend /frontend/dist ./static
+COPY --from=backend /app/RUST-COPYRIGHT.html ./
+COPY LICENSE THIRD-PARTY-LICENSES.txt ./
+COPY LICENSE THIRD-PARTY-LICENSES.txt ./static/
 EXPOSE 8080
 ENTRYPOINT ["./gymtracker"]
