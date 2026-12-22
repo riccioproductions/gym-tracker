@@ -70,16 +70,9 @@
 
 ## Installazione
 
-Servono solo Docker e Docker Compose.
+Servono solo Docker e Docker Compose. L'immagine è disponibile per `amd64` e `arm64`.
 
-1. Clonare il repository in una cartella dedicata:
-
-   ```bash
-   mkdir gym && cd gym
-   git clone https://github.com/riccioproductions/gym-tracker.git
-   ```
-
-2. Creare nella cartella `gym` il file `docker-compose.yml`:
+1. Creare in una cartella dedicata il file `docker-compose.yml`:
 
    <details>
    <summary>docker-compose.yml</summary>
@@ -107,8 +100,7 @@ Servono solo Docker e Docker Compose.
        restart: unless-stopped
 
      backend:
-       build: ./gym-tracker
-       image: gymtracker
+       image: ghcr.io/riccioproductions/gym-tracker:2.0.0
        container_name: gym_backend
        environment:
          DB_HOST: db
@@ -137,7 +129,7 @@ Servono solo Docker e Docker Compose.
 
    </details>
 
-3. Creare accanto il file `.env`:
+2. Creare accanto il file `.env`:
 
    ```env
    MYSQL_ROOT_PASSWORD=
@@ -152,13 +144,15 @@ Servono solo Docker e Docker Compose.
    GYM_MAIL_PASSWORD=
    ```
 
-4. Avviare:
+3. Avviare:
 
    ```bash
-   docker compose up -d --build
+   docker compose up -d
    ```
 
-5. Aprire `http://localhost:8080` e registrarsi con il codice invito.
+4. Aprire `http://localhost:8080` e registrarsi con il codice invito.
+
+Per aggiornare, cambiare la versione in `docker-compose.yml` e rieseguire `docker compose up -d`.
 
 ## Configurazione
 
@@ -178,6 +172,13 @@ Servono solo Docker e Docker Compose.
 Aprire l'app in Safari (iPhone) o Chrome (Android), aggiungerla alla schermata Home e consentire le notifiche. Serve un indirizzo HTTPS, ad esempio tramite reverse proxy o tunnel.
 
 ## Sviluppo
+
+Clonare il repository e compilare l'immagine:
+
+```bash
+git clone https://github.com/riccioproductions/gym-tracker.git
+docker build -t gymtracker gym-tracker
+```
 
 Avviare il frontend con ricaricamento automatico, lasciando attivi i container:
 
